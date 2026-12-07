@@ -2,6 +2,7 @@
 
 #include "accounts/UserStore.h"
 #include "game/GameSession.h"
+#include "pages/PlayPage.h"
 
 #include <QJsonObject>
 #include <QPointer>
@@ -25,7 +26,7 @@ SessionConfig onlineConfigFromStart(const QJsonObject& info);
 
 // The match screen: board, players, clocks, move list, chat and controls.
 // Works for AI / local games, online games (with a GameClient) and replays.
-class GamePage : public QWidget {
+class GamePage : public PlayPage {
     Q_OBJECT
 
 public:
@@ -37,12 +38,11 @@ public:
     void startReplay(const MatchRecord& record);
 
     GameSession* session() const { return m_session; }
-    bool isMatchInProgress() const;
-    void requestExit();
-    void closeSession(); // abandon the current match silently (e.g. on sign-out)
+    bool isMatchInProgress() const override;
+    void requestExit() override;
+    void closeSession() override; // abandon the current match silently (e.g. on sign-out)
 
 signals:
-    void exitRequested(bool toLobby);
     void statsChanged();
 
 protected:

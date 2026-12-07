@@ -6,6 +6,12 @@ namespace plota {
 
 class GameSession;
 
+struct GameOverStat {
+    QString caption;
+    QString value;
+    QColor color;
+};
+
 struct GameOverInfo {
     QString title;
     QString subtitle;
@@ -17,6 +23,8 @@ struct GameOverInfo {
     bool rated = false;
     QString primaryText;   // "Play again" / "Rematch"
     QString leaveText;     // "Back to games" / "Back to lobby"
+    QList<GameOverStat> stats; // replaces the default moves / duration / rating tiles when set
+    bool showReview = true;
 };
 
 class GameOverOverlay : public Overlay {

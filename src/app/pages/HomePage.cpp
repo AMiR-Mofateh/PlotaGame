@@ -3,6 +3,8 @@
 #include "AppContext.h"
 #include "GameInfo.h"
 #include "Theme.h"
+#include "games/Minesweeper.h"
+#include "pages/MinesweeperPage.h"
 #include "widgets/Controls.h"
 #include "widgets/GameArt.h"
 
@@ -89,10 +91,20 @@ void HomePage::refresh()
     m_tiles[3]->setValue(QString::number(totals.bestStreak), theme::kWarning);
     for (GameCard* card : m_cards) {
         const QString id = QString::fromLatin1(gameInfo(card->kind()).id);
-        if (user && user->stats.contains(id) && user->stats.value(id).played() > 0)
+        if (card->kind() == GameKind::Minesweeper) {
+            // Solo game: show the best time of the hardest level that was cleared.
+            QString text;
+            for (int level = kMinesweeperLevels - 1; user && level >= 0 && text.isEmpty(); --level) {
+                const int best = user->bestTime(MinesweeperPage::recordKey(level));
+                if (best > 0)
+                    text = QStringLiteral("\u23F1 %1 \u00B7 %2").arg(MinesweeperPage::formatTime(best), MinesweeperPage::levelName(level));
+            }
+            card->setRatingText(text);
+        } else if (user && user->stats.contains(id) && user->stats.value(id).played() > 0) {
             card->setRatingText(QStringLiteral("\u2605 %1").arg(user->stats.value(id).rating));
-        else
+        } else {
             card->setRatingText(QString());
+        }
     }
 }
 

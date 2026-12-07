@@ -170,6 +170,18 @@ void SoundEngine::regenerate()
     m_wavs[int(Sfx::Error)] = build({ { 0.0, { 170, 150, 0.14, 0.35, 2 } } });
     m_wavs[int(Sfx::Tick)] = build({ { 0.0, { 1250, 1250, 0.018, 0.3, 0 } } });
     m_wavs[int(Sfx::Start)] = build({ { 0.0, { 330, 660, 0.18, 0.4, 1 } }, { 0.12, { 660, 990, 0.16, 0.3, 1 } } });
+    // Cards: a short papery snap; the shuffle is a burst of them.
+    m_wavs[int(Sfx::Card)] = build({ { 0.0, { 3000, 3000, 0.045, 0.32, 3, 0.002, 0.9 } }, { 0.0, { 240, 180, 0.04, 0.25, 1 } } });
+    m_wavs[int(Sfx::Shuffle)] = build({
+        { 0.00, { 3000, 3000, 0.04, 0.22, 3, 0.002, 0.9 } },
+        { 0.05, { 3000, 3000, 0.04, 0.22, 3, 0.002, 0.9 } },
+        { 0.10, { 3000, 3000, 0.04, 0.22, 3, 0.002, 0.9 } },
+        { 0.15, { 3000, 3000, 0.05, 0.25, 3, 0.002, 0.9 } },
+    });
+    // Minesweeper: soft pop for opening tiles, a thud for a mine, a tick for flags.
+    m_wavs[int(Sfx::Reveal)] = build({ { 0.0, { 900, 1400, 0.05, 0.3, 0 } } });
+    m_wavs[int(Sfx::Boom)] = build({ { 0.0, { 160, 40, 0.6, 0.8, 3, 0.002, 0.95 } }, { 0.0, { 90, 40, 0.5, 0.6, 0, 0.002, 0.9 } } });
+    m_wavs[int(Sfx::FlagSet)] = build({ { 0.0, { 1400, 1000, 0.04, 0.3, 1 } } });
     writeEffectFiles();
 }
 

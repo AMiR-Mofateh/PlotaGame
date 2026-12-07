@@ -138,6 +138,8 @@ SessionConfig onlineConfigFromStart(const QJsonObject& info)
 {
     SessionConfig cfg;
     cfg.kind = gameKindFromId(info.value(QStringLiteral("game")).toString()).value_or(GameKind::TicTacToe);
+    if (!isBoardGame(cfg.kind))
+        cfg.kind = GameKind::TicTacToe; // only board games are played online
     cfg.mode = MatchMode::Online;
     cfg.baseMs = qint64(info.value(QStringLiteral("base")).toDouble());
     cfg.incMs = qint64(info.value(QStringLiteral("inc")).toDouble());
@@ -183,7 +185,7 @@ QString statusStyle(const QColor& color)
 // ------------------------------------------------------------------- GamePage
 
 GamePage::GamePage(QWidget* parent)
-    : QWidget(parent)
+    : PlayPage(parent)
     , m_replayTimer(new QTimer(this))
 {
     buildUi();
@@ -475,6 +477,8 @@ void GamePage::installSession(const SessionConfig& config)
     case MatchMode::Online:
         subtitle = tr("Online match on %1").arg(m_client ? m_client->serverName() : QString());
         break;
+    case MatchMode::Solo:
+        break; // board games are never solo
     }
     if (config.replay)
         subtitle = tr("Replay - %1 vs %2").arg(config.seats[0].name, config.seats[1].name);
@@ -518,7 +522,7 @@ void GamePage::startReplay(const MatchRecord& record)
 {
     disconnectClient();
     const auto kind = gameKindFromId(record.game);
-    if (!kind)
+    if (!kind || !isBoardGame(*kind))
         return;
     SessionConfig cfg;
     cfg.kind = *kind;

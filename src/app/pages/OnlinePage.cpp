@@ -261,7 +261,7 @@ QWidget* OnlinePage::buildLobbyView()
     row->setSpacing(10);
     m_gameCombo = new QComboBox;
     m_gameCombo->setIconSize(QSize(42, 30));
-    for (GameKind kind : allGames())
+    for (GameKind kind : boardGames())
         m_gameCombo->addItem(gameIcon(kind), gameInfo(kind).name(), int(kind));
     m_gameCombo->setMinimumWidth(190);
     row->addWidget(m_gameCombo);

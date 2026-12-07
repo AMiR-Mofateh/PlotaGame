@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(PlotaGame
-    VERSION 2.0.0
+    VERSION 2.1.0
     DESCRIPTION "Plota - a hub of classic board games with AI opponents and LAN multiplayer"
     HOMEPAGE_URL "https://github.com/AMiR-Mofateh/PlotaGame"
     LANGUAGES CXX)

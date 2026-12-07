@@ -8,7 +8,10 @@ qt_add_library(plota_ui STATIC
     MainWindow.h MainWindow.cpp
     Sound.h Sound.cpp
     Theme.h Theme.cpp
+    cards/SpadesSession.h cards/SpadesSession.cpp
+    cards/SpadesTable.h cards/SpadesTable.cpp
     game/GameSession.h game/GameSession.cpp
+    game/MinesweeperView.h game/MinesweeperView.cpp
     game/BoardView.h game/BoardView.cpp
     game/boards/CheckersView.h game/boards/CheckersView.cpp
     game/boards/ChessView.h game/boards/ChessView.cpp
@@ -21,12 +24,17 @@ qt_add_library(plota_ui STATIC
     overlays/Dialogs.h overlays/Dialogs.cpp
     overlays/GameOver.h overlays/GameOver.cpp
     overlays/GameSetup.h overlays/GameSetup.cpp
+    overlays/QuickSetup.h overlays/QuickSetup.cpp
     pages/AuthPage.h pages/AuthPage.cpp
     pages/GamePage.h pages/GamePage.cpp
     pages/HomePage.h pages/HomePage.cpp
+    pages/MinesweeperPage.h pages/MinesweeperPage.cpp
+    pages/PlayPage.h
     pages/OnlinePage.h pages/OnlinePage.cpp
     pages/ProfilePage.h pages/ProfilePage.cpp
     pages/SettingsPage.h pages/SettingsPage.cpp
+    pages/SpadesPage.h pages/SpadesPage.cpp
+    widgets/CardArt.h widgets/CardArt.cpp
     widgets/Controls.h widgets/Controls.cpp
     widgets/Effects.h widgets/Effects.cpp
     widgets/GameArt.h widgets/GameArt.cpp

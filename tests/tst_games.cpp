@@ -374,7 +374,7 @@ private slots:
     void randomPlayoutsAllGames()
     {
         std::mt19937 rng(1234);
-        for (GameKind kind : allGames()) {
+        for (GameKind kind : boardGames()) {
             for (int round = 0; round < 30; ++round) {
                 auto game = createGame(kind);
                 int plies = 0;
@@ -403,7 +403,7 @@ private slots:
     {
         std::atomic<bool> stop(false);
         std::mt19937 rng(99);
-        for (GameKind kind : allGames()) {
+        for (GameKind kind : boardGames()) {
             for (int level = 0; level < kAiLevels; ++level) {
                 auto game = createGame(kind);
                 // advance to a random middle game position

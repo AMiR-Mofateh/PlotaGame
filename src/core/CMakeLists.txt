@@ -11,6 +11,8 @@ add_library(plota_core STATIC
     games/Chess.h games/Chess.cpp
     games/DotsAndBoxes.h games/DotsAndBoxes.cpp
     games/Mancala.h games/Mancala.cpp
+    games/Minesweeper.h games/Minesweeper.cpp
+    games/Spades.h games/Spades.cpp
     accounts/UserStore.h accounts/UserStore.cpp
     net/Protocol.h net/Protocol.cpp
     net/GameServer.h net/GameServer.cpp

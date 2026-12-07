@@ -77,7 +77,7 @@ private slots:
     {
         QTest::addColumn<int>("kind");
         QTest::addColumn<int>("perspective");
-        for (GameKind kind : allGames()) {
+        for (GameKind kind : boardGames()) {
             QTest::newRow(gameInfo(kind).id) << int(kind) << 0;
             if (kind == GameKind::Chess || kind == GameKind::Checkers || kind == GameKind::Mancala)
                 QTest::newRow(QByteArray(gameInfo(kind).id) + " flipped") << int(kind) << 1;

@@ -6,12 +6,15 @@
 #include "net/GameClient.h"
 #include "overlays/Dialogs.h"
 #include "overlays/GameSetup.h"
+#include "overlays/QuickSetup.h"
 #include "pages/AuthPage.h"
 #include "pages/GamePage.h"
 #include "pages/HomePage.h"
+#include "pages/MinesweeperPage.h"
 #include "pages/OnlinePage.h"
 #include "pages/ProfilePage.h"
 #include "pages/SettingsPage.h"
+#include "pages/SpadesPage.h"
 #include "widgets/Controls.h"
 #include "widgets/Effects.h"
 
@@ -223,7 +226,9 @@ QWidget* MainWindow::buildShell()
     m_leaderboard = new LeaderboardPage(m_pages);
     m_settings = new SettingsPage(m_pages);
     m_game = new GamePage(m_pages);
-    for (QWidget* page : std::initializer_list<QWidget*> { m_home, m_online, m_profile, m_leaderboard, m_settings, m_game })
+    m_mines = new MinesweeperPage(m_pages);
+    m_spades = new SpadesPage(m_pages);
+    for (QWidget* page : std::initializer_list<QWidget*> { m_home, m_online, m_profile, m_leaderboard, m_settings, m_game, m_mines, m_spades })
         m_pages->addWidget(page);
     layout->addWidget(m_pages, 1);
 
@@ -232,15 +237,8 @@ QWidget* MainWindow::buildShell()
         m_game->startOnline(cfg, m_client);
         navigate(Page::Game);
     });
-    connect(m_game, &GamePage::exitRequested, this, [this](bool toLobby) {
-        if (toLobby) {
-            m_online->returnToLobby();
-            m_pending = Page::Online;
-        }
-        const Page target = m_pending == Page::Game ? Page::Home : m_pending;
-        m_current = Page::Home; // allow leaving the game page
-        navigate(target);
-    });
+    for (PlayPage* page : std::initializer_list<PlayPage*> { m_game, m_mines, m_spades })
+        connect(page, &PlayPage::exitRequested, this, &MainWindow::leavePlayPage);
     connect(m_profile, &ProfilePage::replayRequested, this, [this](const MatchRecord& record) {
         m_game->startReplay(record);
         navigate(Page::Game);
@@ -258,9 +256,30 @@ QWidget* MainWindow::buildShell()
     return shell;
 }
 
+PlayPage* MainWindow::playPage(Page page) const
+{
+    switch (page) {
+    case Page::Game: return m_game;
+    case Page::Minesweeper: return m_mines;
+    case Page::Spades: return m_spades;
+    default: return nullptr;
+    }
+}
+
+void MainWindow::leavePlayPage(bool toLobby)
+{
+    if (toLobby) {
+        m_online->returnToLobby();
+        m_pending = Page::Online;
+    }
+    const Page target = playPage(m_pending) ? Page::Home : m_pending;
+    m_current = Page::Home; // allow leaving the play page
+    navigate(target);
+}
+
 void MainWindow::rebuildUi()
 {
-    const Page page = m_current == Page::Game ? Page::Home : m_current;
+    const Page page = playPage(m_current) ? Page::Home : m_current;
     QWidget* old = takeCentralWidget();
     m_client->disconnect();
     m_client->disconnectFromServer();
@@ -275,9 +294,10 @@ void MainWindow::rebuildUi()
 
 void MainWindow::navigate(Page page)
 {
-    if (m_current == Page::Game && page != Page::Game && m_game->isMatchInProgress()) {
+    PlayPage* playing = playPage(m_current);
+    if (playing && page != m_current && playing->isMatchInProgress()) {
         m_pending = page;
-        m_game->requestExit();
+        playing->requestExit();
         if (QPushButton* b = m_nav.value(Page::Home))
             b->setChecked(false);
         return;
@@ -308,10 +328,16 @@ void MainWindow::navigate(Page page)
     case Page::Game:
         target = m_game;
         break;
+    case Page::Minesweeper:
+        target = m_mines;
+        break;
+    case Page::Spades:
+        target = m_spades;
+        break;
     }
     m_current = page;
     for (auto it = m_nav.begin(); it != m_nav.end(); ++it)
-        it.value()->setChecked(it.key() == page || (page == Page::Game && it.key() == Page::Home));
+        it.value()->setChecked(it.key() == page || (playPage(page) && it.key() == Page::Home));
     m_pages->setCurrentAnimated(target);
 }
 
@@ -321,8 +347,28 @@ void MainWindow::startGame(const SessionConfig& config)
     navigate(Page::Game);
 }
 
+void MainWindow::startMinesweeper(int level, bool noGuess)
+{
+    m_mines->startNew(level, noGuess);
+    navigate(Page::Minesweeper);
+}
+
+void MainWindow::startSpades(int level, int targetScore)
+{
+    m_spades->startGame(level, targetScore);
+    navigate(Page::Spades);
+}
+
 void MainWindow::openSetup(GameKind kind)
 {
+    if (kind == GameKind::Minesweeper) {
+        openMinesweeperSetup(host(), [this](int level, bool noGuess) { startMinesweeper(level, noGuess); });
+        return;
+    }
+    if (kind == GameKind::Spades) {
+        openSpadesSetup(host(), [this](int level, int target) { startSpades(level, target); });
+        return;
+    }
     auto* overlay = new GameSetupOverlay(host(), kind);
     connect(overlay, &GameSetupOverlay::startRequested, this, &MainWindow::startGame);
     connect(overlay, &GameSetupOverlay::onlineRequested, this, [this](GameKind k) {
@@ -342,6 +388,8 @@ void MainWindow::onUserChanged()
         m_top->setCurrentAnimated(m_shell);
     } else {
         m_game->closeSession();
+        m_mines->closeSession();
+        m_spades->closeSession();
         m_client->disconnectFromServer();
         m_auth->reset();
         m_top->setCurrentAnimated(m_auth);

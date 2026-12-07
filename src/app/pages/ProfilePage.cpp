@@ -4,7 +4,9 @@
 #include "GameInfo.h"
 #include "Icons.h"
 #include "Theme.h"
+#include "games/Minesweeper.h"
 #include "overlays/Dialogs.h"
+#include "pages/MinesweeperPage.h"
 #include "widgets/Controls.h"
 #include "widgets/Effects.h"
 #include "widgets/GameArt.h"
@@ -74,7 +76,7 @@ private:
     GameStats m_stats;
 };
 
-QFrame* gameStatCard(GameKind kind, const GameStats& s)
+QFrame* gameStatCard(GameKind kind, const GameStats& s, const UserProfile* user)
 {
     auto* card = makeCard();
     auto* l = new QHBoxLayout(card);
@@ -88,7 +90,19 @@ QFrame* gameStatCard(GameKind kind, const GameStats& s)
     texts->setSpacing(3);
     auto* top = new QHBoxLayout;
     top->addWidget(makeLabel(gameInfo(kind).name(), QStringLiteral("h3")), 1);
-    auto* rating = makeLabel(s.played() ? QString::number(s.rating) : QStringLiteral("-"), QStringLiteral("h3"));
+    QString ratingText = s.played() ? QString::number(s.rating) : QStringLiteral("-");
+    if (!gameInfo(kind).isRated()) {
+        // Solo game: show the best time of the hardest level that was cleared.
+        ratingText = QStringLiteral("-");
+        for (int level = kMinesweeperLevels - 1; user && level >= 0; --level) {
+            const int best = user->bestTime(MinesweeperPage::recordKey(level));
+            if (best > 0) {
+                ratingText = QStringLiteral("\u23F1 ") + MinesweeperPage::formatTime(best);
+                break;
+            }
+        }
+    }
+    auto* rating = makeLabel(ratingText, QStringLiteral("h3"));
     rating->setStyleSheet(QStringLiteral("color: %1;").arg(theme::gameColor(kind).lighter(140).name()));
     top->addWidget(rating);
     texts->addLayout(top);
@@ -108,6 +122,7 @@ QString modeName(MatchMode mode)
     case MatchMode::Ai: return QCoreApplication::translate("plota::ProfilePage", "vs AI");
     case MatchMode::Local: return QCoreApplication::translate("plota::ProfilePage", "Local");
     case MatchMode::Online: return QCoreApplication::translate("plota::ProfilePage", "Online");
+    case MatchMode::Solo: return QCoreApplication::translate("plota::ProfilePage", "Solo");
     }
     return {};
 }
@@ -235,7 +250,7 @@ void ProfilePage::refresh()
     int i = 0;
     for (GameKind kind : allGames()) {
         const GameStats s = user->stats.value(QString::fromLatin1(gameInfo(kind).id));
-        m_gameGrid->addWidget(gameStatCard(kind, s), i / 2, i % 2);
+        m_gameGrid->addWidget(gameStatCard(kind, s, user), i / 2, i % 2);
         ++i;
     }
 
@@ -249,13 +264,19 @@ void ProfilePage::refresh()
         const QString resultText = r.result == QLatin1String("win") ? tr("Win") : r.result == QLatin1String("draw") ? tr("Draw") : tr("Loss");
         m_history->setItem(row, 0, cell(QLocale().toString(r.date, QLocale::ShortFormat), theme::kTextDim));
         m_history->setItem(row, 1, cell(kind ? gameInfo(*kind).name() : r.game));
-        m_history->setItem(row, 2, cell(r.opponent));
+        QString opponent = r.opponent;
+        if (kind == GameKind::Minesweeper) {
+            for (int level = 0; level < kMinesweeperLevels; ++level)
+                if (r.opponent == QLatin1String(minesweeperLevel(level).id))
+                    opponent = MinesweeperPage::levelName(level);
+        }
+        m_history->setItem(row, 2, cell(opponent));
         m_history->setItem(row, 3, cell(modeName(r.mode), theme::kTextDim));
         m_history->setItem(row, 4, cell(resultText, resultColor));
         m_history->setItem(row, 5, cell(r.rated ? (r.ratingDelta >= 0 ? QStringLiteral("+%1") : QStringLiteral("%1")).arg(r.ratingDelta) : QStringLiteral("-"),
                                         r.ratingDelta > 0 ? theme::kSuccess : (r.ratingDelta < 0 ? theme::kDanger : theme::kTextDim)));
         m_history->setItem(row, 6, cell(QString::number(r.moves.size()), theme::kTextDim));
-        if (kind && !r.moves.isEmpty()) {
+        if (kind && isBoardGame(*kind) && !r.moves.isEmpty()) {
             auto* replay = makeButton(tr("Replay"), QStringLiteral("chip"), icons::Icon::Play, true);
             connect(replay, &QPushButton::clicked, this, [this, r] { emit replayRequested(r); });
             auto* holder = new QWidget;
@@ -487,7 +508,8 @@ void LeaderboardPage::refresh()
         }
         m_table->setItem(i, 1, player);
         const int played = r.stats.played();
-        m_table->setItem(i, 2, cell(played ? QString::number(filter < 0 ? r.user->overallRating() : r.stats.rating) : QStringLiteral("-")));
+        const bool unrated = filter >= 0 && !gameInfo(GameKind(filter)).isRated();
+        m_table->setItem(i, 2, cell(played && !unrated ? QString::number(filter < 0 ? r.user->overallRating() : r.stats.rating) : QStringLiteral("-")));
         m_table->setItem(i, 3, cell(QString::number(played), theme::kTextDim));
         m_table->setItem(i, 4, cell(QString::number(r.stats.wins), theme::kSuccess));
         m_table->setItem(i, 5, cell(QString::number(r.stats.draws), theme::kWarning));

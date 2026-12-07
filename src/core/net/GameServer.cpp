@@ -291,7 +291,7 @@ void GameServer::handleHello(Client& c, const QJsonObject& m)
 void GameServer::handleCreate(Client& c, const QJsonObject& m)
 {
     const auto kind = gameKindFromId(m.value(key("game")).toString());
-    if (!kind) {
+    if (!kind || !isBoardGame(*kind)) {
         sendError(c, QStringLiteral("Unknown game"));
         return;
     }

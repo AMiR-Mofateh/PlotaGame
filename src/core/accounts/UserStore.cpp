@@ -1,5 +1,7 @@
 #include "UserStore.h"
 
+#include "GameInfo.h"
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -152,6 +154,7 @@ QString matchModeId(MatchMode mode)
     case MatchMode::Ai: return QStringLiteral("ai");
     case MatchMode::Local: return QStringLiteral("local");
     case MatchMode::Online: return QStringLiteral("online");
+    case MatchMode::Solo: return QStringLiteral("solo");
     }
     return QStringLiteral("ai");
 }
@@ -162,6 +165,8 @@ MatchMode matchModeFromId(const QString& id)
         return MatchMode::Local;
     if (id == QLatin1String("online"))
         return MatchMode::Online;
+    if (id == QLatin1String("solo"))
+        return MatchMode::Solo;
     return MatchMode::Ai;
 }
 
@@ -189,8 +194,9 @@ GameStats UserProfile::totals() const
 int UserProfile::points() const
 {
     int p = 0;
-    for (const GameStats& s : stats)
-        p += s.wins * 3 + s.draws;
+    for (auto it = stats.begin(); it != stats.end(); ++it)
+        if (isRatedGame(it.key()))
+            p += it.value().wins * 3 + it.value().draws;
     return p;
 }
 
@@ -198,10 +204,10 @@ int UserProfile::overallRating() const
 {
     int sum = 0;
     int n = 0;
-    for (const GameStats& s : stats) {
-        if (s.played() == 0)
+    for (auto it = stats.begin(); it != stats.end(); ++it) {
+        if (it.value().played() == 0 || !isRatedGame(it.key()))
             continue;
-        sum += s.rating;
+        sum += it.value().rating;
         ++n;
     }
     return n ? sum / n : 1200;
@@ -262,6 +268,10 @@ bool UserStore::load(QString* error)
             u->stats.insert(it.key(), statsFromJson(it.value().toObject()));
         for (const QJsonValue& h : o.value(QStringLiteral("history")).toArray())
             u->history.append(recordFromJson(h.toObject()));
+        const QJsonObject bestTimes = o.value(QStringLiteral("bestTimes")).toObject();
+        for (auto it = bestTimes.begin(); it != bestTimes.end(); ++it)
+            if (it.value().toInt() > 0)
+                u->bestTimes.insert(it.key(), it.value().toInt());
         m_users.push_back(std::move(u));
     }
     return true;
@@ -278,6 +288,9 @@ bool UserStore::save(QString* error) const
         QJsonArray history;
         for (const MatchRecord& r : u->history)
             history.append(recordToJson(r));
+        QJsonObject bestTimes;
+        for (auto it = u->bestTimes.begin(); it != u->bestTimes.end(); ++it)
+            bestTimes.insert(it.key(), it.value());
         const QJsonObject auth {
             { QStringLiteral("salt"), QString::fromLatin1(u->salt.toBase64()) },
             { QStringLiteral("hash"), QString::fromLatin1(u->passwordHash.toBase64()) },
@@ -297,6 +310,7 @@ bool UserStore::save(QString* error) const
             { QStringLiteral("auth"), auth },
             { QStringLiteral("stats"), stats },
             { QStringLiteral("history"), history },
+            { QStringLiteral("bestTimes"), bestTimes },
         });
     }
     const QJsonObject root {
@@ -493,10 +507,23 @@ int UserStore::recordMatch(UserProfile& user, MatchRecord record, int opponentRa
     return delta;
 }
 
+bool UserStore::recordBestTime(UserProfile& user, const QString& key, int ms)
+{
+    if (ms <= 0)
+        return false;
+    const int previous = user.bestTimes.value(key, 0);
+    if (previous > 0 && previous <= ms)
+        return false;
+    user.bestTimes.insert(key, ms);
+    save();
+    return true;
+}
+
 void UserStore::resetStats(UserProfile& user)
 {
     user.stats.clear();
     user.history.clear();
+    user.bestTimes.clear();
     save();
 }
 

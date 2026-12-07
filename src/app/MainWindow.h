@@ -19,15 +19,18 @@ class GameClient;
 class GamePage;
 class HomePage;
 class LeaderboardPage;
+class MinesweeperPage;
 class OnlinePage;
+class PlayPage;
 class ProfilePage;
 class SettingsPage;
+class SpadesPage;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    enum class Page { Home, Online, Profile, Leaderboard, Settings, Game };
+    enum class Page { Home, Online, Profile, Leaderboard, Settings, Game, Minesweeper, Spades };
 
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
@@ -39,6 +42,10 @@ public:
     void rebuildUi();
 
     GamePage* gamePage() const { return m_game; }
+    MinesweeperPage* minesweeperPage() const { return m_mines; }
+    SpadesPage* spadesPage() const { return m_spades; }
+    void startMinesweeper(int level, bool noGuess);
+    void startSpades(int level, int targetScore);
     GameClient* client() const { return m_client; }
     OnlinePage* onlinePage() const { return m_online; }
     Page currentPage() const { return m_current; }
@@ -53,6 +60,8 @@ private:
     void onUserChanged();
     void updateUserChip();
     void applyDarkTitleBar();
+    PlayPage* playPage(Page page) const;
+    void leavePlayPage(bool toLobby);
 
     QWidget* m_root = nullptr;
     FadeStack* m_top = nullptr;
@@ -67,6 +76,8 @@ private:
     LeaderboardPage* m_leaderboard = nullptr;
     SettingsPage* m_settings = nullptr;
     GamePage* m_game = nullptr;
+    MinesweeperPage* m_mines = nullptr;
+    SpadesPage* m_spades = nullptr;
     AvatarWidget* m_chipAvatar = nullptr;
     QLabel* m_chipName = nullptr;
     QLabel* m_chipSub = nullptr;

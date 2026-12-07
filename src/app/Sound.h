@@ -11,7 +11,7 @@ class QTemporaryDir;
 
 namespace plota {
 
-enum class Sfx { Click, Place, Drop, Flip, Capture, Win, Lose, Draw, Notify, Error, Tick, Start, Count };
+enum class Sfx { Click, Place, Drop, Flip, Capture, Win, Lose, Draw, Notify, Error, Tick, Start, Card, Shuffle, Reveal, Boom, FlagSet, Count };
 
 // Tiny sound engine: every effect is synthesised at start-up into an in-memory
 // WAV and played asynchronously. Windows plays straight from memory (WinMM

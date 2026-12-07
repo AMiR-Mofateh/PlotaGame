@@ -6,6 +6,9 @@
 #include "Theme.h"
 #include "game/BoardView.h"
 #include "game/boards/ChessView.h"
+#include "game/MinesweeperView.h"
+#include "games/Spades.h"
+#include "widgets/CardArt.h"
 
 #include <QCoreApplication>
 #include <QMouseEvent>
@@ -261,6 +264,83 @@ void artTicTacToe(QPainter& p, const QRectF& r, qreal phase)
     p.drawLine(a, a + (e - a) * (0.6 + 0.4 * phase));
 }
 
+void artMinesweeper(QPainter& p, const QRectF& r, qreal phase)
+{
+    const qreal c = r.height() * 0.24;
+    const int cols = 5;
+    const int rows = 3;
+    const QRectF b(r.center().x() - c * cols / 2, r.center().y() - c * rows / 2, c * cols, c * rows);
+    // 0 hidden tile, -1 open and empty, 1..3 numbers, 9 flag, 10 mine
+    const int grid[3][5] = { { -1, 1, 9, 2, 0 }, { -1, 1, 2, 10, 0 }, { -1, -1, 1, 1, 0 } };
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0x0B, 0x11, 0x22));
+    p.drawRoundedRect(b.adjusted(-c * 0.18, -c * 0.18, c * 0.18, c * 0.18), c * 0.3, c * 0.3);
+    QFont f = theme::font(10, QFont::Black);
+    f.setPixelSize(std::max(6, int(c * 0.6)));
+    p.setFont(f);
+    for (int row = 0; row < rows; ++row) {
+        for (int col = 0; col < cols; ++col) {
+            const QRectF cell(b.left() + col * c, b.top() + row * c, c, c);
+            const int v = grid[row][col];
+            if (v == 0 || v == 9) {
+                QLinearGradient g(cell.topLeft(), cell.bottomLeft());
+                g.setColorAt(0, QColor(0x3A, 0x48, 0x75));
+                g.setColorAt(1, QColor(0x2A, 0x35, 0x5A));
+                p.setPen(Qt::NoPen);
+                p.setBrush(g);
+                p.drawRoundedRect(cell.adjusted(c * 0.05, c * 0.05, -c * 0.05, -c * 0.05), c * 0.16, c * 0.16);
+                if (v == 9)
+                    MinesweeperView::paintFlag(p, cell, 1.0 + 0.08 * std::sin(phase * M_PI));
+                continue;
+            }
+            p.setPen(QPen(QColor(255, 255, 255, 14), 1));
+            p.setBrush(QColor(0x10, 0x17, 0x2B));
+            p.drawRect(cell);
+            if (v == 10) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(0xB9, 0x1C, 0x1C));
+                p.drawRect(cell);
+                MinesweeperView::paintMine(p, cell.center(), c * 0.34);
+            } else if (v > 0) {
+                p.setPen(MinesweeperView::numberColor(v));
+                p.drawText(cell, Qt::AlignCenter, QString::number(v));
+            }
+        }
+    }
+}
+
+void artSpades(QPainter& p, const QRectF& r, qreal phase)
+{
+    using namespace cards;
+    const qreal h = r.height() * 0.78;
+    const qreal w = h / 1.45;
+    const QPointF base(r.center().x(), r.center().y() + h * 0.06);
+    struct Fan {
+        int card;
+        qreal angle;
+        qreal dx;
+        qreal lift;
+    };
+    const qreal bob = std::sin(phase * M_PI) * h * 0.05;
+    const Fan fan[] = {
+        { cardOf(kDiamonds, 9), -24, -w * 0.78, 0 },
+        { cardOf(kHearts, 11), -9, -w * 0.28, 0 },
+        { cardOf(kSpades, 12), 7, w * 0.24, h * 0.08 + bob },
+        { cardOf(kClubs, 10), 21, w * 0.74, 0 },
+    };
+    for (const Fan& c : fan) {
+        p.save();
+        p.translate(base + QPointF(c.dx, 0));
+        p.rotate(c.angle);
+        const QRectF card(-w / 2, -h / 2 - c.lift, w, h);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 70));
+        p.drawRoundedRect(card.translated(2, 4), cardart::cornerRadius(card), cardart::cornerRadius(card));
+        cardart::paintFace(p, card, c.card);
+        p.restore();
+    }
+}
+
 } // namespace
 
 void paintGameArt(QPainter& p, GameKind kind, const QRectF& rect, qreal phase)
@@ -276,6 +356,8 @@ void paintGameArt(QPainter& p, GameKind kind, const QRectF& rect, qreal phase)
     case GameKind::DotsAndBoxes: artDots(p, rect, phase); break;
     case GameKind::Mancala: artMancala(p, rect, phase); break;
     case GameKind::TicTacToe: artTicTacToe(p, rect, phase); break;
+    case GameKind::Minesweeper: artMinesweeper(p, rect, phase); break;
+    case GameKind::Spades: artSpades(p, rect, phase); break;
     }
     p.restore();
 }
@@ -330,6 +412,15 @@ void paintSideToken(QPainter& p, GameKind kind, int seat, const QRectF& rect)
     case GameKind::Mancala:
         disc(p, c, r * 0.8, theme::seatColor(kind, seat));
         break;
+    case GameKind::Minesweeper:
+        MinesweeperView::paintFlag(p, QRectF(c.x() - r * 1.1, c.y() - r * 1.1, r * 2.2, r * 2.2));
+        break;
+    case GameKind::Spades: {
+        p.setPen(Qt::NoPen);
+        p.setBrush(theme::seatColor(kind, seat));
+        p.drawPath(cardart::suitPath(cards::kSpades, QRectF(c.x() - r, c.y() - r, r * 2, r * 2)));
+        break;
+    }
     }
     p.restore();
 }
@@ -498,9 +589,20 @@ void GameCard::paintEvent(QPaintEvent*)
     p.setPen(theme::kTextMuted);
     const qreal iconSize = 16;
     qreal x = textLeft;
-    for (icons::Icon icon : { icons::Icon::Robot, icons::Icon::Users, icons::Icon::Online }) {
-        icons::paint(p, icon, QRectF(x, footerY + 2, iconSize, iconSize), theme::kTextMuted);
-        x += iconSize + 10;
+    if (info.players == 2) {
+        for (icons::Icon icon : { icons::Icon::Robot, icons::Icon::Users, icons::Icon::Online }) {
+            icons::paint(p, icon, QRectF(x, footerY + 2, iconSize, iconSize), theme::kTextMuted);
+            x += iconSize + 10;
+        }
+    } else {
+        // Solo puzzle or four-player card game against the computer.
+        icons::paint(p, info.players == 1 ? icons::Icon::Profile : icons::Icon::Robot, QRectF(x, footerY + 2, iconSize, iconSize),
+                     theme::kTextMuted);
+        x += iconSize + 8;
+        p.setFont(theme::font(8.6, QFont::Medium));
+        p.setPen(theme::kTextMuted);
+        p.drawText(QRectF(x, footerY, 130, iconSize + 4), Qt::AlignLeading | Qt::AlignVCenter,
+                   info.players == 1 ? tr("Solo") : tr("4 players"));
     }
     if (!m_rating.isEmpty()) {
         QFont rf = theme::font(9, QFont::Bold);

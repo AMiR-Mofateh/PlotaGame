@@ -4,9 +4,9 @@
 
 # Plota
 
-**Classic board games, reimagined.**
-Eight polished games, a strong AI with four difficulty levels, local two-player matches
-and real-time LAN multiplayer — built with modern C++20 and Qt 6.
+**Classic board & card games, reimagined.**
+Ten polished games — eight board games, the card game Spades and Minesweeper — a strong AI with four difficulty
+levels, local two-player matches and real-time LAN multiplayer, built with modern C++20 and Qt 6.
 
 [![Build](https://github.com/AMiR-Mofateh/PlotaGame/actions/workflows/build.yml/badge.svg)](https://github.com/AMiR-Mofateh/PlotaGame/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/AMiR-Mofateh/PlotaGame?color=8b5cf6&label=release)](https://github.com/AMiR-Mofateh/PlotaGame/releases/latest)
@@ -38,7 +38,7 @@ Grab the latest version from the **[Releases page](https://github.com/AMiR-Mofat
 
 ## Features
 
-### 🎲 Eight complete games
+### 🎲 Ten complete games
 
 | Game | Rules | AI |
 |---|---|---|
@@ -50,9 +50,13 @@ Grab the latest version from the **[Releases page](https://github.com/AMiR-Mofat
 | ✏️ **Dots & Boxes** | 5×5 boxes, extra turn on completion. | Safe-move play, then exact endgame search with chain sacrifices and double-dealing. |
 | 🫘 **Mancala** (Kalah) | 6 pits × 4 seeds, store bonus turns, captures, end sweep. | Deep alpha-beta (store-difference evaluation). |
 | ❌ **Tic-Tac-Toe** | The classic. | Perfect play on *Hard/Expert*. |
+| ♠️ **Spades** *(new in 2.1)* | Four players in two partnerships, bidding with **Nil**, spades as trumps (no spade leads until broken), 10/trick contracts, bags with the 10-bag penalty, play to 200/300/500, −200 mercy rule. | Three computer players that only see their own cards: trick-estimating bidder with nil evaluation; *Hard/Expert* play by **Monte Carlo simulation** over deals consistent with everything seen so far (voids included). |
+| 💣 **Minesweeper** *(new in 2.1)* | Beginner 9×9, Intermediate 16×16, Expert 30×16; safe first click, flags, chording, long-press / flag mode, 3BV/s. | **No-guess boards**: a logic solver (single, pair and global-count rules) guarantees every field can be cleared without guessing; the same solver powers **hints** (safe tile, certain mine, wrong flag, best guess). |
 
 ### 🤖 Play your way
 - **vs Computer** with four levels — *Easy, Medium, Hard, Expert* — running on a background thread so the UI never freezes.
+- **Spades** with a computer partner against two computer opponents, a bidding panel with your hand's trick estimate, a live score sheet and hand-by-hand results.
+- **Minesweeper** solo with personal best times per difficulty and a local leaderboard of records.
 - **Two players** on one device (hot-seat).
 - **Online over LAN / internet** with an authoritative server, automatic LAN discovery, lobby, rooms, chat, draw offers, rematches and clocks.
 - Optional **time controls** (1 min, 3+2, 5 min, 10 min), **hints**, **undo**, legal-move highlighting and a **replay viewer** for every finished game.
@@ -62,7 +66,7 @@ Grab the latest version from the **[Releases page](https://github.com/AMiR-Mofat
 - **Elo ratings** per game, win/draw/loss statistics, streaks, full match history and a **leaderboard** of everyone who plays on the computer.
 
 ### ✨ A real desktop app
-- Hand-crafted dark UI with smooth animations: dropping discs, flipping Othello discs, sliding chess pieces, sowing Mancala seeds, confetti on victory.
+- Hand-crafted dark UI with smooth animations: dropping discs, flipping Othello discs, sliding chess pieces, sowing Mancala seeds, dealt and flying cards, rippling Minesweeper reveals, confetti on victory.
 - **English and Persian (فارسی)** interface with right-to-left layout and the Vazirmatn font.
 - Synthesised sound effects (no audio files), high-DPI aware, native dark title bar on Windows 11.
 - Proper **installer**, portable build, AppImage and DMG produced by CI for every release.
@@ -71,6 +75,8 @@ Grab the latest version from the **[Releases page](https://github.com/AMiR-Mofat
 
 | | |
 |---|---|
+| <img src="docs/screenshots/spades.png" alt="Spades"> | <img src="docs/screenshots/minesweeper.png" alt="Minesweeper"> |
+| <img src="docs/screenshots/spades-bid.png" alt="Spades bidding"> | <img src="docs/screenshots/spades-summary.png" alt="Spades hand results"> |
 | <img src="docs/screenshots/chess.png" alt="Chess"> | <img src="docs/screenshots/connect-four.png" alt="Connect Four"> |
 | <img src="docs/screenshots/othello.png" alt="Othello"> | <img src="docs/screenshots/checkers.png" alt="Checkers"> |
 | <img src="docs/screenshots/gomoku.png" alt="Gomoku"> | <img src="docs/screenshots/dots-and-boxes.png" alt="Dots and Boxes"> |
@@ -105,7 +111,7 @@ git clone https://github.com/AMiR-Mofateh/PlotaGame.git
 cd PlotaGame
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/<compiler>
 cmake --build build --parallel
-ctest --test-dir build --output-on-failure      # 5 suites, ~50 cases: rules, AI, accounts, network, UI flows
+ctest --test-dir build --output-on-failure      # 10 suites: rules, AI, accounts, network, UI flows and an end-to-end self-test
 ./build/PlotaGame                                # or build\PlotaGame.exe on Windows
 ```
 
@@ -122,7 +128,8 @@ Useful command-line options: `--lang fa|en`, `--data-dir <dir>`, `--smoke-test`,
 ```mermaid
 flowchart LR
     subgraph core["plota_core · Qt Core + Network"]
-        rules["Rules engines<br/>(8 games, value types)"]
+        rules["Rules engines<br/>(8 board games, value types)"]
+        extra["Spades engine + Monte Carlo AI<br/>Minesweeper engine + logic solver"]
         ai["Generic alpha-beta searcher<br/>(templates, no allocations)"]
         accounts["UserStore<br/>PBKDF2 · Elo · history"]
         server["GameServer<br/>rooms · clocks · validation"]
@@ -135,6 +142,9 @@ flowchart LR
         session["GameSession<br/>turns · AI threads · clocks · undo"]
         boards["Animated board views"]
         pages["Pages & overlays"]
+        cardui["SpadesSession + table<br/>Minesweeper view"]
+        pages --> cardui
+        cardui --> extra
         boards --> session
         pages --> session
         session --> rules
@@ -150,17 +160,19 @@ flowchart LR
 ```
 src/
 ├── core/            rules, AI, accounts and networking (no GUI dependency)
-│   ├── games/       Chess, Checkers, ConnectFour, DotsAndBoxes, Gomoku, Mancala, Othello, TicTacToe
+│   ├── games/       Chess, Checkers, ConnectFour, DotsAndBoxes, Gomoku, Mancala, Othello, TicTacToe,
+│   │                Spades (cards, scoring, Monte Carlo AI), Minesweeper (generator, logic solver)
 │   ├── accounts/    UserStore (JSON, PBKDF2, recovery codes, sessions, Elo)
 │   ├── net/         Protocol, GameServer, GameClient, LanDiscovery
 │   └── Search.h     negamax alpha-beta with iterative deepening, TT, killers, quiescence
 ├── app/             the desktop application (Qt Widgets)
-│   ├── game/        GameSession + one animated BoardView per game
-│   ├── pages/       Auth, Home, Game, Online, Profile/Leaderboard, Settings
+│   ├── game/        GameSession + one animated BoardView per game, MinesweeperView
+│   ├── cards/       SpadesSession (turn flow, AI threads) and the animated SpadesTable
+│   ├── pages/       Auth, Home, Game, Minesweeper, Spades, Online, Profile/Leaderboard, Settings
 │   ├── overlays/    in-window dialogs (new game, game over, rules, confirmations)
 │   └── widgets/     custom controls, effects, game art
 └── server/          plota-server (headless dedicated server)
-tests/               Qt Test suites (games, accounts, network, session, online UI)
+tests/               Qt Test suites (games, Spades, Minesweeper, accounts, network, session, online and new-game UI)
 ```
 
 Every game is a small value type (`generate / play / status / evaluate / hash`), so one templated searcher drives

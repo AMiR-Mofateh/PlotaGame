@@ -3,6 +3,10 @@
 
 #include <QTemporaryDir>
 #include <QtTest>
+#include <QFile>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QJsonArray>
 
 using namespace plota;
 
@@ -104,6 +108,76 @@ private slots:
         QCOMPARE(u->points(), 3);
         reloaded.clearSessionToken(*u);
         QVERIFY(!reloaded.resumeSession(QStringLiteral("reza"), token));
+    }
+
+    void soloRecordsAndBestTimes()
+    {
+        QTemporaryDir dir;
+        UserStore store(dir.path());
+        QString error;
+        QVERIFY(!store.registerUser(QStringLiteral("mina"), QStringLiteral("Mina"), {}, {}, QStringLiteral("password123"), &error).isEmpty());
+        UserProfile* u = store.find(QStringLiteral("mina"));
+        QVERIFY(u);
+        MatchRecord rec;
+        rec.game = QStringLiteral("minesweeper");
+        rec.mode = MatchMode::Solo;
+        rec.opponent = QStringLiteral("expert");
+        rec.result = QStringLiteral("win");
+        rec.reason = QStringLiteral("cleared");
+        QCOMPARE(store.recordMatch(*u, rec, 0), 0);
+        QCOMPARE(u->stats.value(QStringLiteral("minesweeper")).wins, 1);
+        QCOMPARE(u->stats.value(QStringLiteral("minesweeper")).rating, 1200); // never rated
+        QCOMPARE(u->points(), 0);          // solo games give no leaderboard points
+        QCOMPARE(u->overallRating(), 1200); // and do not move the overall rating
+        QVERIFY(store.recordBestTime(*u, QStringLiteral("minesweeper/expert"), 95000));
+        QVERIFY(!store.recordBestTime(*u, QStringLiteral("minesweeper/expert"), 99000));
+        QVERIFY(store.recordBestTime(*u, QStringLiteral("minesweeper/expert"), 90000));
+        UserStore reloaded(dir.path());
+        QVERIFY(reloaded.load());
+        UserProfile* r = reloaded.find(QStringLiteral("mina"));
+        QVERIFY(r);
+        QCOMPARE(r->bestTime(QStringLiteral("minesweeper/expert")), 90000);
+        QCOMPARE(r->bestTime(QStringLiteral("minesweeper/beginner")), 0);
+        QCOMPARE(r->history.first().mode, MatchMode::Solo);
+    }
+
+    void loadsVersionTwoZeroData()
+    {
+        // A file written by Plota 2.0 has no "bestTimes"; it must load unchanged.
+        QTemporaryDir dir;
+        {
+            UserStore store(dir.path());
+            QString error;
+            QVERIFY(!store.registerUser(QStringLiteral("omid"), QStringLiteral("Omid"), {}, {}, QStringLiteral("password123"), &error).isEmpty());
+            MatchRecord rec;
+            rec.game = QStringLiteral("othello");
+            rec.mode = MatchMode::Ai;
+            rec.result = QStringLiteral("win");
+            rec.rated = true;
+            store.recordMatch(*store.find(QStringLiteral("omid")), rec, 1200);
+            QVERIFY(store.save());
+            QFile file(store.filePath());
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+            file.close();
+            QJsonArray users = root.value(QStringLiteral("users")).toArray();
+            QVERIFY(!users.isEmpty());
+            for (int i = 0; i < users.size(); ++i) {
+                QJsonObject o = users[i].toObject();
+                o.remove(QStringLiteral("bestTimes"));
+                users[i] = o;
+            }
+            root.insert(QStringLiteral("users"), users);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(QJsonDocument(root).toJson());
+        }
+        UserStore reloaded(dir.path());
+        QVERIFY(reloaded.load());
+        UserProfile* u = reloaded.authenticate(QStringLiteral("omid"), QStringLiteral("password123"));
+        QVERIFY(u);
+        QCOMPARE(u->stats.value(QStringLiteral("othello")).wins, 1);
+        QVERIFY(u->bestTimes.isEmpty());
+        QCOMPARE(u->points(), 3);
     }
 
     void eloIsSymmetric()

@@ -42,13 +42,18 @@ GameOverOverlay::GameOverOverlay(QWidget* host, const GameOverInfo& info)
         tile->setValue(value, color);
         stats->addWidget(tile);
     };
-    addStat(tr("Moves"), QString::number(info.moves));
-    addStat(tr("Duration"), QStringLiteral("%1:%2").arg(info.durationSec / 60).arg(info.durationSec % 60, 2, 10, QLatin1Char('0')));
-    if (info.rated)
-        addStat(tr("Rating"), (info.ratingDelta >= 0 ? QStringLiteral("+%1") : QStringLiteral("%1")).arg(info.ratingDelta),
-                info.ratingDelta >= 0 ? theme::kSuccess : theme::kDanger);
-    else
-        addStat(tr("Rating"), tr("Unrated"), theme::kTextMuted);
+    if (!info.stats.isEmpty()) {
+        for (const GameOverStat& s : info.stats)
+            addStat(s.caption, s.value, s.color);
+    } else {
+        addStat(tr("Moves"), QString::number(info.moves));
+        addStat(tr("Duration"), QStringLiteral("%1:%2").arg(info.durationSec / 60).arg(info.durationSec % 60, 2, 10, QLatin1Char('0')));
+        if (info.rated)
+            addStat(tr("Rating"), (info.ratingDelta >= 0 ? QStringLiteral("+%1") : QStringLiteral("%1")).arg(info.ratingDelta),
+                    info.ratingDelta >= 0 ? theme::kSuccess : theme::kDanger);
+        else
+            addStat(tr("Rating"), tr("Unrated"), theme::kTextMuted);
+    }
     layout->addLayout(stats);
     layout->addSpacing(8);
 
@@ -59,6 +64,7 @@ GameOverOverlay::GameOverOverlay(QWidget* host, const GameOverInfo& info)
     auto* row = new QHBoxLayout;
     row->addWidget(reviewBtn, 1);
     row->addWidget(leaveBtn, 1);
+    reviewBtn->setVisible(info.showReview);
     layout->addLayout(row);
 
     connect(primary, &QPushButton::clicked, this, [this] {

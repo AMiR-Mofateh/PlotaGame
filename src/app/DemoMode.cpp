@@ -4,10 +4,14 @@
 #include "GameInfo.h"
 #include "IGame.h"
 #include "MainWindow.h"
+#include "cards/SpadesSession.h"
+#include "games/Minesweeper.h"
 #include "overlays/GameOver.h"
 #include "overlays/GameSetup.h"
 #include "pages/GamePage.h"
+#include "pages/MinesweeperPage.h"
 #include "pages/OnlinePage.h"
+#include "pages/SpadesPage.h"
 #include "widgets/Effects.h"
 
 #include <QApplication>
@@ -19,6 +23,7 @@
 #include <QTimer>
 #include <QTranslator>
 
+#include <bit>
 #include <cstdio>
 #include <random>
 
@@ -75,7 +80,7 @@ void createDemoAccounts()
         { "neda", "Neda Rahimi", "#fbbf24", 44, 21 },
     };
     std::mt19937 rng(2024);
-    const auto& games = allGames();
+    const auto& games = boardGames();
     for (const Demo& d : demos) {
         QString error;
         store.registerUser(QString::fromLatin1(d.user), QString::fromLatin1(d.name), QString(), QString(),
@@ -106,6 +111,42 @@ void createDemoAccounts()
             }
             store.recordMatch(*u, rec, rec.mode == MatchMode::Ai ? aiRating(rec.aiLevel) : 1300);
         }
+        // Spades against the computer and some Minesweeper records.
+        const int spadesGames = 3 + int(rng() % 5);
+        for (int i = 0; i < spadesGames; ++i) {
+            MatchRecord rec;
+            rec.game = QStringLiteral("spades");
+            rec.mode = MatchMode::Ai;
+            rec.aiLevel = int(rng() % 4);
+            rec.opponent = QCoreApplication::translate("plota::GameSetup", "Plota AI (%1)").arg(aiLevelName(rec.aiLevel));
+            rec.result = int(rng() % 100) < d.strength ? QStringLiteral("win") : QStringLiteral("loss");
+            rec.reason = QStringLiteral("target");
+            rec.rated = true;
+            rec.date = QDateTime::currentDateTime().addSecs(-qint64(i + 1) * 3600 * 11);
+            rec.durationSec = 600 + int(rng() % 900);
+            store.recordMatch(*u, rec, aiRating(rec.aiLevel));
+        }
+        for (int level = 0; level < kMinesweeperLevels; ++level) {
+            const int played = 2 + int(rng() % 5);
+            for (int i = 0; i < played; ++i) {
+                MatchRecord rec;
+                rec.game = QStringLiteral("minesweeper");
+                rec.mode = MatchMode::Solo;
+                rec.aiLevel = level;
+                rec.opponent = QString::fromLatin1(minesweeperLevel(level).id);
+                const bool won = int(rng() % 100) < d.strength - level * 12;
+                rec.result = won ? QStringLiteral("win") : QStringLiteral("loss");
+                rec.reason = won ? QStringLiteral("cleared") : QStringLiteral("mine");
+                rec.durationSec = 20 + level * 60 + int(rng() % 120);
+                rec.date = QDateTime::currentDateTime().addSecs(-qint64(level * 7 + i + 1) * 3600 * 5);
+                store.recordMatch(*u, rec, 0);
+                if (won) {
+                    static const int kBase[3] = { 6000, 38000, 115000 };
+                    static const int kSpread[3] = { 14000, 50000, 140000 };
+                    store.recordBestTime(*u, MinesweeperPage::recordKey(level), kBase[level] + int(rng() % uint32_t(kSpread[level])));
+                }
+            }
+        }
     }
     store.save();
 }
@@ -116,6 +157,17 @@ void dismissOverlays(QWidget* window)
         o->dismiss(0);
     for (Confetti* c : window->findChildren<Confetti*>())
         c->deleteLater();
+}
+
+// Abandons any running match silently and returns to the game library.
+void leaveToHome(MainWindow& window)
+{
+    window.gamePage()->closeSession();
+    window.minesweeperPage()->closeSession();
+    window.spadesPage()->closeSession();
+    dismissOverlays(&window);
+    window.navigate(MainWindow::Page::Home);
+    wait(250);
 }
 
 } // namespace
@@ -148,7 +200,7 @@ int runSmokeTest()
     window.show();
     wait(200);
     std::printf("  window     ok\n");
-    for (GameKind kind : allGames()) {
+    for (GameKind kind : boardGames()) {
         std::printf("  %-10s ", gameInfo(kind).id);
         SessionConfig cfg;
         cfg.kind = kind;
@@ -168,6 +220,49 @@ int runSmokeTest()
         if (window.gamePage()->session()->moves().size() < 2 && !window.gamePage()->session()->isOver())
             return fail(gameInfo(kind).id);
         std::printf("ok (%lld moves)\n", qlonglong(window.gamePage()->session()->moves().size()));
+        dismissOverlays(&window);
+    }
+    // Minesweeper: an Intermediate guess-free field cleared with the built-in hints only.
+    {
+        std::printf("  %-10s ", "minesweeper");
+        leaveToHome(window);
+        window.startMinesweeper(1, true);
+        wait(150);
+        MinesweeperPage* page = window.minesweeperPage();
+        const Minesweeper* g = page->game();
+        page->revealCell(g->index(g->cols() / 2, g->rows() / 2));
+        for (int guard = 0; guard < 5000 && !g->isOver(); ++guard) {
+            const auto h = g->hint();
+            if (!h)
+                break;
+            if (h->mine)
+                page->toggleFlag(h->cell);
+            else
+                page->revealCell(h->cell);
+        }
+        if (g->isGuessFree() && g->state() != Minesweeper::State::Won)
+            return fail("minesweeper");
+        std::printf("ok (%s, 3BV %d)\n", g->state() == Minesweeper::State::Won ? "cleared" : "stuck", g->threeBV());
+        wait(900);
+        dismissOverlays(&window);
+    }
+    // Spades: the computer plays a whole hand for all four seats.
+    {
+        std::printf("  %-10s ", "spades");
+        leaveToHome(window);
+        window.startSpades(1, 300);
+        SpadesSession* s = window.spadesPage()->session();
+        s->setPace(0.0);
+        s->setAutoPlay(true);
+        QElapsedTimer timer;
+        timer.start();
+        while (s->game().history().empty() && timer.elapsed() < 30000)
+            wait(40);
+        if (s->game().history().empty())
+            return fail("spades");
+        const SpadesHandSummary& h = s->game().history().front();
+        std::printf("ok (hand 1: %d / %d)\n", h.total[0], h.total[1]);
+        window.spadesPage()->closeSession();
         dismissOverlays(&window);
     }
     std::printf("  pages      ");
@@ -253,6 +348,71 @@ int runScreenshots(const QString& outputDir, const QString& language)
         shot(QStringLiteral("12-victory"), 2200);
         dismissOverlays(&window);
         wait(400);
+    }
+
+    leaveToHome(window);
+    window.openSetup(GameKind::Spades);
+    shot(QStringLiteral("19-spades-setup"), 700);
+    dismissOverlays(&window);
+    wait(300);
+    window.openSetup(GameKind::Minesweeper);
+    shot(QStringLiteral("20-minesweeper-setup"), 700);
+    dismissOverlays(&window);
+    wait(300);
+
+    // Minesweeper half way through an Intermediate board.
+    {
+        window.startMinesweeper(1, true);
+        MinesweeperPage* page = window.minesweeperPage();
+        const Minesweeper* g = page->game();
+        page->revealCell(g->index(g->cols() / 2, g->rows() / 2));
+        const int target = g->safeCellCount() * 55 / 100;
+        for (int guard = 0; guard < 5000 && !g->isOver() && g->revealedCount() < target; ++guard) {
+            const auto h = g->hint();
+            if (!h)
+                break;
+            if (h->mine || guard % 3 == 0) {
+                // Flag the mines the solver knows about so the board shows some flags.
+                for (const auto& d : g->deductions())
+                    if (d.mine && !g->isFlagged(d.cell))
+                        page->toggleFlag(d.cell);
+            }
+            if (!h->mine)
+                page->revealCell(h->cell);
+        }
+        shot(QStringLiteral("17-minesweeper"), 1200);
+        leaveToHome(window);
+    }
+    // Spades: bidding, the middle of a hand and the hand summary.
+    {
+        window.startSpades(2, 300);
+        SpadesSession* s = window.spadesPage()->session();
+        QElapsedTimer timer;
+        timer.start();
+        while (!s->userToBid() && timer.elapsed() < 30000)
+            wait(30);
+        shot(QStringLiteral("21-spades-bid"), 700);
+        s->setPace(0.0);
+        s->submitBid(Spades::chooseBid(s->game(), s->userSeat(), 2, 7));
+        s->setAutoPlay(true);
+        timer.restart();
+        while (s->game().tricksPlayed() < 4 && timer.elapsed() < 30000)
+            wait(30);
+        s->setAutoPlay(false);
+        s->setPace(1.0);
+        timer.restart();
+        while (!s->userToPlay() && timer.elapsed() < 30000)
+            wait(30);
+        shot(QStringLiteral("18-spades"), 900);
+        s->setPace(0.0);
+        timer.restart();
+        while (s->game().history().empty() && timer.elapsed() < 60000) {
+            if (s->userToPlay())
+                s->submitCard(std::countr_zero(s->game().legalCards()));
+            wait(20);
+        }
+        shot(QStringLiteral("22-spades-summary"), 900);
+        leaveToHome(window);
     }
 
     window.navigate(MainWindow::Page::Profile);

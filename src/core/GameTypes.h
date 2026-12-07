@@ -21,8 +21,11 @@ enum class GameKind : int {
     Chess,
     DotsAndBoxes,
     Mancala,
+    Minesweeper, // single player puzzle
+    Spades,      // four-player partnership card game
 };
-constexpr int kGameCount = 8;
+constexpr int kGameCount = 10;
+constexpr int kBoardGameCount = 8; // the two-player games driven by IGame (AI, hot-seat, online, replays)
 
 enum class Status : uint8_t { Ongoing, Win, Draw };
 

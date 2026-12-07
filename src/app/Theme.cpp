@@ -36,6 +36,8 @@ QColor seatColor(GameKind kind, int seat)
     case GameKind::Checkers: return seat == 0 ? QColor(0xEF, 0x44, 0x44) : QColor(0xF5, 0xF0, 0xE1);
     case GameKind::DotsAndBoxes: return seat == 0 ? QColor(0x38, 0xBD, 0xF8) : QColor(0xFB, 0x92, 0x3C);
     case GameKind::Mancala: return seat == 0 ? QColor(0x22, 0xD3, 0xEE) : QColor(0xF4, 0x72, 0xB6);
+    case GameKind::Minesweeper: return QColor(0x94, 0xA3, 0xB8);
+    case GameKind::Spades: return seat == 0 ? QColor(0x38, 0xBD, 0xF8) : QColor(0xFB, 0x71, 0x85);
     }
     return kAccent;
 }
@@ -51,6 +53,8 @@ QColor gameColor(GameKind kind)
     case GameKind::DotsAndBoxes: return QColor(0x06, 0xB6, 0xD4);
     case GameKind::Mancala: return QColor(0xF9, 0x73, 0x16);
     case GameKind::TicTacToe: return QColor(0xEC, 0x48, 0x99);
+    case GameKind::Minesweeper: return QColor(0x64, 0x74, 0x8B);
+    case GameKind::Spades: return QColor(0x16, 0xA3, 0x4A);
     }
     return kAccent;
 }

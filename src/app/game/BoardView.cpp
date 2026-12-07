@@ -372,6 +372,9 @@ BoardView* createBoardView(GameKind kind, QWidget* parent)
     case GameKind::Chess: return new ChessView(parent);
     case GameKind::DotsAndBoxes: return new DotsView(parent);
     case GameKind::Mancala: return new MancalaView(parent);
+    case GameKind::Minesweeper:
+    case GameKind::Spades:
+        break; // these games have dedicated pages
     }
     return nullptr;
 }

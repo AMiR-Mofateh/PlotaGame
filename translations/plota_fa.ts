@@ -223,6 +223,14 @@ reimagined.</source>
         <source>Play now</source>
         <translation>بازی کن</translation>
     </message>
+    <message>
+        <source>Solo</source>
+        <translation>تک‌نفره</translation>
+    </message>
+    <message>
+        <source>4 players</source>
+        <translation>۴ بازیکن</translation>
+    </message>
 </context>
 <context>
     <name>plota::GameClient</name>
@@ -869,6 +877,62 @@ reimagined.</source>
         <source>Expert</source>
         <translation>حرفه‌ای</translation>
     </message>
+    <message>
+        <source>Minesweeper</source>
+        <translation>مین‌یاب</translation>
+    </message>
+    <message>
+        <source>Spades</source>
+        <translation>اسپیدز</translation>
+    </message>
+    <message>
+        <source>Clear the minefield with pure logic.</source>
+        <translation>میدان مین را فقط با منطق پاک کن.</translation>
+    </message>
+    <message>
+        <source>Bid, team up and take your tricks.</source>
+        <translation>پیشنهاد بده، با یارت هماهنگ شو و دست‌هایت را ببر.</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;The field hides a number of mines. &lt;b&gt;Left-click&lt;/b&gt; a tile to reveal it; a number tells how many of its eight neighbours are mines. Your first click is always safe and opens an area.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Right-click&lt;/b&gt; (or long-press, or use flag mode) to plant a flag on a tile you know is a mine. Clicking a number whose mines are all flagged reveals its other neighbours at once (chording).&lt;/p&gt;&lt;p&gt;Reveal every safe tile to win; uncovering a mine ends the game. With &lt;b&gt;No guessing&lt;/b&gt; on, every board can be solved by logic alone.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;در این میدان تعدادی مین پنهان شده است. با &lt;b&gt;کلیک چپ&lt;/b&gt; یک خانه را باز کن؛ عددی که ظاهر می‌شود نشان می‌دهد چند تا از هشت خانه‌ی اطرافش مین هستند. اولین کلیک همیشه امن است و یک ناحیه را باز می‌کند.&lt;/p&gt;&lt;p&gt;با &lt;b&gt;کلیک راست&lt;/b&gt; (یا نگه داشتن طولانی، یا حالت پرچم) روی خانه‌ای که مطمئنی مین است پرچم بگذار. اگر روی عددی کلیک کنی که همه‌ی مین‌های اطرافش پرچم خورده‌اند، بقیه‌ی خانه‌های کناری‌اش یک‌جا باز می‌شوند.&lt;/p&gt;&lt;p&gt;برای بردن همه‌ی خانه‌های امن را باز کن؛ باز کردن یک مین بازی را تمام می‌کند. وقتی گزینه‌ی &lt;b&gt;بدون حدس&lt;/b&gt; روشن است، هر صفحه فقط با منطق و بدون حدس زدن قابل حل است.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Four players in two partnerships: you (South) and your partner (North) against West and East. Each player gets 13 cards and, starting left of the dealer, &lt;b&gt;bids&lt;/b&gt; how many tricks they expect to win. A bid of &lt;b&gt;Nil&lt;/b&gt; promises to win no tricks at all.&lt;/p&gt;&lt;p&gt;Follow the suit that was led if you can; otherwise play any card. &lt;b&gt;Spades are trumps&lt;/b&gt;: the highest spade wins the trick, or else the highest card of the led suit. Spades cannot be led until one has been played (unless you hold nothing else).&lt;/p&gt;&lt;p&gt;&lt;b&gt;Scoring:&lt;/b&gt; a team that wins at least its combined bid scores 10 points per bid trick plus 1 point per extra trick (a &lt;b&gt;bag&lt;/b&gt;); falling short costs 10 points per bid trick. Nil scores +100 if made and -100 if not. Every 10 bags cost 100 points. The first team to reach the target score wins; a team that falls to -200 loses.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;چهار بازیکن در دو تیم دونفره: تو (جنوب) و یارت (شمال) در برابر غرب و شرق. به هر بازیکن ۱۳ کارت داده می‌شود و از نفر سمت چپ پخش‌کننده، هر کس &lt;b&gt;پیشنهاد&lt;/b&gt; می‌دهد که چند دست می‌برد. پیشنهاد &lt;b&gt;نیل&lt;/b&gt; یعنی قول می‌دهی هیچ دستی نبری.&lt;/p&gt;&lt;p&gt;اگر از خالِ شروع‌شده کارت داری باید همان را بیایی؛ وگرنه هر کارتی می‌توانی بازی کنی. &lt;b&gt;پیک حکم است&lt;/b&gt;: بالاترین پیک دست را می‌برد، وگرنه بالاترین کارتِ خالِ شروع‌شده. تا وقتی کسی پیک بازی نکرده، نمی‌توان دست را با پیک شروع کرد (مگر اینکه کارت دیگری نداشته باشی).&lt;/p&gt;&lt;p&gt;&lt;b&gt;امتیازدهی:&lt;/b&gt; تیمی که دست‌کم به مجموع پیشنهادش برسد، برای هر دستِ پیشنهادی ۱۰ امتیاز و برای هر دست اضافه (&lt;b&gt;Bag&lt;/b&gt;) ۱ امتیاز می‌گیرد؛ اگر نرسد، به ازای هر دستِ پیشنهادی ۱۰ امتیاز از دست می‌دهد. نیلِ موفق ۱۰۰+ و نیلِ ناموفق ۱۰۰- امتیاز دارد. هر ۱۰ دست اضافه ۱۰۰ امتیاز جریمه دارد. اولین تیمی که به امتیاز هدف برسد برنده است و تیمی که به ۲۰۰- برسد می‌بازد.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Player</source>
+        <translation>بازیکن</translation>
+    </message>
+    <message>
+        <source>North-South</source>
+        <translation>شمال-جنوب</translation>
+    </message>
+    <message>
+        <source>East-West</source>
+        <translation>شرق-غرب</translation>
+    </message>
+    <message>
+        <source>Minefield cleared</source>
+        <translation>میدان مین پاک‌سازی شد</translation>
+    </message>
+    <message>
+        <source>Stepped on a mine</source>
+        <translation>روی مین رفتی</translation>
+    </message>
+    <message>
+        <source>Game abandoned</source>
+        <translation>بازی نیمه‌کاره رها شد</translation>
+    </message>
+    <message>
+        <source>Target score reached</source>
+        <translation>رسیدن به امتیاز هدف</translation>
+    </message>
+    <message>
+        <source>A team fell to -200</source>
+        <translation>امتیاز یک تیم به ۲۰۰- رسید</translation>
+    </message>
 </context>
 <context>
     <name>plota::HomePage</name>
@@ -1017,6 +1081,205 @@ reimagined.</source>
     <message>
         <source>Rating %1</source>
         <translation>ریتینگ %1</translation>
+    </message>
+</context>
+<context>
+    <name>plota::MinesweeperPage</name>
+    <message>
+        <source>Beginner</source>
+        <translation>مبتدی</translation>
+    </message>
+    <message>
+        <source>Intermediate</source>
+        <translation>متوسط</translation>
+    </message>
+    <message>
+        <source>Expert</source>
+        <translation>حرفه‌ای</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>بازگشت</translation>
+    </message>
+    <message>
+        <source>Hint (H)</source>
+        <translation>راهنمایی (H)</translation>
+    </message>
+    <message>
+        <source>New game (N)</source>
+        <translation>بازی جدید (N)</translation>
+    </message>
+    <message>
+        <source>Sound on/off</source>
+        <translation>روشن/خاموش کردن صدا</translation>
+    </message>
+    <message>
+        <source>How to play</source>
+        <translation>آموزش بازی</translation>
+    </message>
+    <message>
+        <source>Mines left (mines minus flags)</source>
+        <translation>مین‌های باقی‌مانده (تعداد مین منهای پرچم‌ها)</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>زمان</translation>
+    </message>
+    <message>
+        <source>Difficulty</source>
+        <translation>سختی</translation>
+    </message>
+    <message>
+        <source>9 × 9 · 10 mines   |   16 × 16 · 40   |   30 × 16 · 99</source>
+        <translation>9 × 9 · 10 مین   |   16 × 16 · 40   |   30 × 16 · 99</translation>
+    </message>
+    <message>
+        <source>No guessing</source>
+        <translation>بدون حدس</translation>
+    </message>
+    <message>
+        <source>Every board can be cleared by logic alone</source>
+        <translation>هر صفحه فقط با منطق قابل حل است</translation>
+    </message>
+    <message>
+        <source>Flag mode (F)</source>
+        <translation>حالت پرچم (F)</translation>
+    </message>
+    <message>
+        <source>Clicks place flags - handy on touchpads</source>
+        <translation>کلیک‌ها پرچم می‌گذارند - مناسب تاچ‌پد</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>بازی‌ها</translation>
+    </message>
+    <message>
+        <source>Won</source>
+        <translation>برد</translation>
+    </message>
+    <message>
+        <source>Win rate</source>
+        <translation>درصد برد</translation>
+    </message>
+    <message>
+        <source>Your best times</source>
+        <translation>بهترین زمان‌های تو</translation>
+    </message>
+    <message>
+        <source>Tip: click a number whose mines are all flagged to open its neighbours.</source>
+        <translation>نکته: روی عددی که همه‌ی مین‌های اطرافش پرچم خورده‌اند کلیک کن تا خانه‌های کناری‌اش باز شوند.</translation>
+    </message>
+    <message>
+        <source>Applies from the next game</source>
+        <translation>از بازی بعدی اعمال می‌شود</translation>
+    </message>
+    <message>
+        <source>%1 · %2 × %3 · %4 mines</source>
+        <translation>%1 · %2 × %3 · %4 مین</translation>
+    </message>
+    <message>
+        <source>Abandon this game?</source>
+        <translation>این بازی را رها می‌کنی؟</translation>
+    </message>
+    <message>
+        <source>An unfinished game counts as a loss.</source>
+        <translation>بازی نیمه‌تمام باخت حساب می‌شود.</translation>
+    </message>
+    <message>
+        <source>Abandon</source>
+        <translation>رها کردن</translation>
+    </message>
+    <message>
+        <source>Cleared!</source>
+        <translation>پاک شد!</translation>
+    </message>
+    <message>
+        <source>Boom!</source>
+        <translation>بوم!</translation>
+    </message>
+    <message>
+        <source>New personal best on %1!</source>
+        <translation>رکورد شخصی جدید در سطح %1!</translation>
+    </message>
+    <message>
+        <source>%1 cleared - hints were used, so the time is not a record</source>
+        <translation>سطح %1 پاک شد - از راهنمایی استفاده شد، پس زمان رکورد ثبت نمی‌شود</translation>
+    </message>
+    <message>
+        <source>%1 cleared in %2</source>
+        <translation>سطح %1 در %2 پاک شد</translation>
+    </message>
+    <message>
+        <source>You hit a mine on %1 with %2% of the field cleared</source>
+        <translation>در سطح %1 روی مین رفتی؛ %2% میدان پاک شده بود</translation>
+    </message>
+    <message>
+        <source>3BV/s</source>
+        <translation>3BV/s</translation>
+    </message>
+    <message>
+        <source>Cleared</source>
+        <translation>پاک‌شده</translation>
+    </message>
+    <message>
+        <source>Best</source>
+        <translation>بهترین</translation>
+    </message>
+    <message>
+        <source>Play again</source>
+        <translation>دوباره بازی کن</translation>
+    </message>
+    <message>
+        <source>Back to games</source>
+        <translation>بازگشت به بازی‌ها</translation>
+    </message>
+    <message>
+        <source>Click any tile to begin - the first click is always safe.</source>
+        <translation>برای شروع روی هر خانه‌ای کلیک کن - اولین کلیک همیشه امن است.</translation>
+    </message>
+    <message>
+        <source>This flag is wrong - there is no mine here.</source>
+        <translation>این پرچم اشتباه است - اینجا مینی نیست.</translation>
+    </message>
+    <message>
+        <source>This tile must be a mine - flag it.</source>
+        <translation>این خانه حتماً مین است - رویش پرچم بگذار.</translation>
+    </message>
+    <message>
+        <source>This tile is safe to open.</source>
+        <translation>باز کردن این خانه امن است.</translation>
+    </message>
+    <message>
+        <source>No safe tile can be deduced - this is your best guess.</source>
+        <translation>هیچ خانه‌ی امنی با منطق پیدا نمی‌شود - این بهترین حدس توست.</translation>
+    </message>
+    <message>
+        <source>Click any tile to start - the first click is always safe</source>
+        <translation>برای شروع روی هر خانه‌ای کلیک کن - اولین کلیک همیشه امن است</translation>
+    </message>
+    <message>
+        <source>Flag mode: clicks place flags</source>
+        <translation>حالت پرچم: کلیک‌ها پرچم می‌گذارند</translation>
+    </message>
+    <message>
+        <source>Clear every safe tile</source>
+        <translation>همه‌ی خانه‌های امن را باز کن</translation>
+    </message>
+    <message>
+        <source>Cleared in %1!</source>
+        <translation>در %1 پاک شد!</translation>
+    </message>
+    <message>
+        <source>Boom! You hit a mine</source>
+        <translation>بوم! روی مین رفتی</translation>
+    </message>
+    <message>
+        <source>Local records - %1</source>
+        <translation>رکوردهای این کامپیوتر - %1</translation>
+    </message>
+    <message>
+        <source>No records yet - be the first!</source>
+        <translation>هنوز رکوردی ثبت نشده - اولین نفر باش!</translation>
     </message>
 </context>
 <context>
@@ -1418,6 +1681,69 @@ Friends can join at: %4</source>
         <source>Profile updated</source>
         <translation>پروفایل به‌روز شد</translation>
     </message>
+    <message>
+        <source>Solo</source>
+        <translation>تک‌نفره</translation>
+    </message>
+</context>
+<context>
+    <name>plota::QuickSetup</name>
+    <message>
+        <source>New game</source>
+        <translation>بازی جدید</translation>
+    </message>
+    <message>
+        <source>How to play</source>
+        <translation>آموزش بازی</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>انصراف</translation>
+    </message>
+    <message>
+        <source>Start game</source>
+        <translation>شروع بازی</translation>
+    </message>
+    <message>
+        <source>Beginner</source>
+        <translation>مبتدی</translation>
+    </message>
+    <message>
+        <source>Intermediate</source>
+        <translation>متوسط</translation>
+    </message>
+    <message>
+        <source>Expert</source>
+        <translation>حرفه‌ای</translation>
+    </message>
+    <message>
+        <source>Difficulty</source>
+        <translation>سختی</translation>
+    </message>
+    <message>
+        <source>%1 × %2 field with %3 mines</source>
+        <translation>میدان %1 × %2 با %3 مین</translation>
+    </message>
+    <message>
+        <source>No guessing</source>
+        <translation>بدون حدس</translation>
+    </message>
+    <message>
+        <source>Generate only boards that can be cleared by logic alone</source>
+        <translation>فقط صفحه‌هایی ساخته شوند که با منطق، بدون حدس حل می‌شوند</translation>
+    </message>
+    <message>
+        <source>%1 points</source>
+        <translation>%1 امتیاز</translation>
+    </message>
+    <message>
+        <source>Play to</source>
+        <translation>بازی تا</translation>
+    </message>
+    <message>
+        <source>You (South) team up with North against West and East. All three computer players use the chosen difficulty; results are rated with Elo.</source>
+        <translation>تو (جنوب) با یارت (شمال) در برابر غرب و شرق بازی می‌کنی. هر سه بازیکن کامپیوتری با سختی انتخاب‌شده بازی می‌کنند و نتیجه با سیستم Elo امتیازدهی می‌شود.</translation>
+    </message>
 </context>
 <context>
     <name>plota::SettingsPage</name>
@@ -1552,6 +1878,316 @@ Friends can join at: %4</source>
     <message>
         <source>Statistics cleared</source>
         <translation>آمار پاک شد</translation>
+    </message>
+</context>
+<context>
+    <name>plota::SpadesPage</name>
+    <message>
+        <source>clubs</source>
+        <translation>گشنیز</translation>
+    </message>
+    <message>
+        <source>diamonds</source>
+        <translation>خشت</translation>
+    </message>
+    <message>
+        <source>hearts</source>
+        <translation>دل</translation>
+    </message>
+    <message>
+        <source>spades</source>
+        <translation>پیک</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>شما</translation>
+    </message>
+    <message>
+        <source>Atlas</source>
+        <translation>اطلس</translation>
+    </message>
+    <message>
+        <source>Nova</source>
+        <translation>نوا</translation>
+    </message>
+    <message>
+        <source>Orion</source>
+        <translation>اوریون</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>بازگشت</translation>
+    </message>
+    <message>
+        <source>Hint (H)</source>
+        <translation>راهنمایی (H)</translation>
+    </message>
+    <message>
+        <source>Sound on/off</source>
+        <translation>روشن/خاموش کردن صدا</translation>
+    </message>
+    <message>
+        <source>How to play</source>
+        <translation>آموزش بازی</translation>
+    </message>
+    <message>
+        <source>Your bid: how many tricks will you take?</source>
+        <translation>پیشنهاد تو: چند دست می‌بری؟</translation>
+    </message>
+    <message>
+        <source>Nil</source>
+        <translation>نیل</translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation>امتیاز</translation>
+    </message>
+    <message>
+        <source>Hands</source>
+        <translation>دورها</translation>
+    </message>
+    <message>
+        <source>Bags: every 10 overtricks cost 100 points. Nil: +100 / -100.</source>
+        <translation>دست اضافه: هر ۱۰ دست اضافه ۱۰۰ امتیاز کم می‌کند. نیل: ۱۰۰+ / ۱۰۰-.</translation>
+    </message>
+    <message>
+        <source>Leave game</source>
+        <translation>ترک بازی</translation>
+    </message>
+    <message>
+        <source>Thinking about a good card for you...</source>
+        <translation>دارم برایت کارت خوبی پیدا می‌کنم...</translation>
+    </message>
+    <message>
+        <source>You win the trick</source>
+        <translation>این دست را بردی</translation>
+    </message>
+    <message>
+        <source>%1 wins the trick</source>
+        <translation>%1 این دست را برد</translation>
+    </message>
+    <message>
+        <source>Dealing hand %1...</source>
+        <translation>پخش کارت‌های دور %1...</translation>
+    </message>
+    <message>
+        <source>Suggested bid: Nil</source>
+        <translation>پیشنهاد مناسب: نیل</translation>
+    </message>
+    <message>
+        <source>Suggested bid: %1</source>
+        <translation>پیشنهاد مناسب: %1</translation>
+    </message>
+    <message>
+        <source>Suggested card: %1</source>
+        <translation>کارت پیشنهادی: %1</translation>
+    </message>
+    <message>
+        <source>You &amp; %1 vs %2 &amp; %3  ·  %4  ·  first to %5</source>
+        <translation>تو و %1 در برابر %2 و %3  ·  %4  ·  تا %5 امتیاز</translation>
+    </message>
+    <message>
+        <source>Leave the game?</source>
+        <translation>بازی را ترک می‌کنی؟</translation>
+    </message>
+    <message>
+        <source>Leaving now counts as a loss.</source>
+        <translation>ترک بازی در این لحظه باخت حساب می‌شود.</translation>
+    </message>
+    <message>
+        <source>Leave</source>
+        <translation>ترک بازی</translation>
+    </message>
+    <message>
+        <source>Victory!</source>
+        <translation>پیروزی!</translation>
+    </message>
+    <message>
+        <source>Game over</source>
+        <translation>بازی تمام شد</translation>
+    </message>
+    <message>
+        <source>Your bid</source>
+        <translation>نوبت پیشنهاد توست</translation>
+    </message>
+    <message>
+        <source>Your lead - play any card</source>
+        <translation>شروع دست با توست - هر کارتی را بازی کن</translation>
+    </message>
+    <message>
+        <source>Your turn - follow %1 if you can</source>
+        <translation>نوبت توست - اگر داری %1 بیا</translation>
+    </message>
+    <message>
+        <source>Your lead - spades are not broken yet</source>
+        <translation>شروع دست با توست - پیک هنوز باز نشده</translation>
+    </message>
+    <message>
+        <source>%1 is bidding...</source>
+        <translation>%1 در حال پیشنهاد دادن است...</translation>
+    </message>
+    <message>
+        <source>%1 is thinking...</source>
+        <translation>%1 در حال فکر کردن است...</translation>
+    </message>
+    <message>
+        <source>Hand %1 complete</source>
+        <translation>دور %1 تمام شد</translation>
+    </message>
+    <message>
+        <source>Hand %1</source>
+        <translation>دور %1</translation>
+    </message>
+    <message>
+        <source>First to %1</source>
+        <translation>تا %1 امتیاز</translation>
+    </message>
+    <message>
+        <source>You &amp; %1</source>
+        <translation>تو و %1</translation>
+    </message>
+    <message>
+        <source>%1 &amp; %2</source>
+        <translation>%1 و %2</translation>
+    </message>
+    <message>
+        <source>Bags: %1 / 10</source>
+        <translation>دست اضافه: %1 از 10</translation>
+    </message>
+    <message>
+        <source>%1 Nil</source>
+        <translation>%1 نیل</translation>
+    </message>
+    <message>
+        <source>Bid %1  ·  Won %2</source>
+        <translation>پیشنهاد %1  ·  برده %2</translation>
+    </message>
+    <message>
+        <source>Bidding...</source>
+        <translation>در حال پیشنهاد...</translation>
+    </message>
+    <message numerus="yes">
+        <source>Your hand looks like about %n trick(s).</source>
+        <translation>
+            <numerusform>کارت‌هایت حدوداً %n دست می‌برند.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Partner bid Nil.</source>
+        <translation>یارت نیل گفت.</translation>
+    </message>
+    <message>
+        <source>Partner bid %1.</source>
+        <translation>یارت %1 گفت.</translation>
+    </message>
+    <message>
+        <source>Partner has not bid yet.</source>
+        <translation>یارت هنوز پیشنهاد نداده.</translation>
+    </message>
+    <message>
+        <source>Hand %1:   %2   /   %3</source>
+        <translation>دور %1:   %2   /   %3</translation>
+    </message>
+    <message>
+        <source>Hand %1 results</source>
+        <translation>نتیجه‌ی دور %1</translation>
+    </message>
+    <message>
+        <source>Us</source>
+        <translation>ما</translation>
+    </message>
+    <message>
+        <source>Them</source>
+        <translation>حریف</translation>
+    </message>
+    <message>
+        <source>Bid</source>
+        <translation>پیشنهاد</translation>
+    </message>
+    <message>
+        <source>Tricks won</source>
+        <translation>دست‌های برده</translation>
+    </message>
+    <message>
+        <source>Contract</source>
+        <translation>قرارداد</translation>
+    </message>
+    <message>
+        <source>Bags</source>
+        <translation>دست اضافه</translation>
+    </message>
+    <message>
+        <source>Bag penalty</source>
+        <translation>جریمه‌ی دست اضافه</translation>
+    </message>
+    <message>
+        <source>This hand</source>
+        <translation>این دور</translation>
+    </message>
+    <message>
+        <source>Your team made its bid.</source>
+        <translation>تیم شما به پیشنهادش رسید.</translation>
+    </message>
+    <message>
+        <source>Your team was set.</source>
+        <translation>تیم شما به پیشنهادش نرسید.</translation>
+    </message>
+    <message>
+        <source>See the result</source>
+        <translation>دیدن نتیجه</translation>
+    </message>
+    <message>
+        <source>Next hand</source>
+        <translation>دور بعد</translation>
+    </message>
+    <message>
+        <source>Defeat</source>
+        <translation>شکست</translation>
+    </message>
+    <message numerus="yes">
+        <source>Final score %1 - %2 after %n hand(s)</source>
+        <translation>
+            <numerusform>امتیاز نهایی %1 - %2 پس از %n دور</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Rating</source>
+        <translation>ریتینگ</translation>
+    </message>
+    <message>
+        <source>Play again</source>
+        <translation>دوباره بازی کن</translation>
+    </message>
+    <message>
+        <source>Back to games</source>
+        <translation>بازگشت به بازی‌ها</translation>
+    </message>
+</context>
+<context>
+    <name>plota::SpadesTable</name>
+    <message>
+        <source>Nil!</source>
+        <translation>نیل!</translation>
+    </message>
+    <message>
+        <source>Nil</source>
+        <translation>نیل</translation>
+    </message>
+    <message>
+        <source>Bid %1</source>
+        <translation>پیشنهاد %1</translation>
+    </message>
+    <message>
+        <source>%1  ·  Won %2</source>
+        <translation>%1  ·  برده %2</translation>
+    </message>
+    <message>
+        <source>Bidding...</source>
+        <translation>در حال پیشنهاد...</translation>
+    </message>
+    <message>
+        <source>Dealer</source>
+        <translation>پخش‌کننده</translation>
     </message>
 </context>
 <context>

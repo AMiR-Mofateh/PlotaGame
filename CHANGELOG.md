@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.1.0 — Spades & Minesweeper
+
+### Added
+- **Spades**: four-player partnership card game against three computer players (you and North vs West and East) with bidding,
+  Nil, spades as trumps, bags and the 10-bag penalty, targets of 200/300/500 points and the -200 mercy rule. The AI only sees
+  its own cards; Hard and Expert use Monte Carlo simulation over deals consistent with the play so far. Animated table,
+  bidding panel with a hand estimate, bid and card hints, live score sheet and per-hand results. Rated with Elo.
+- **Minesweeper**: Beginner, Intermediate and Expert fields, safe first click, flags, chording, flag mode and long-press,
+  "No guessing" boards verified by a logic solver, solver-based hints, personal best times and a local leaderboard of records.
+- New sound effects, Persian translations for everything new, and new test suites (Spades, Minesweeper, new-game UI).
+
+### Changed
+- The home page, profile and leaderboard include the new games (best times for Minesweeper, ratings for Spades).
+- Leaderboard points and the overall rating count rated games only (Minesweeper keeps records instead).
+
+### Fixed
+- Starting a game where the computer plays both sides no longer reads outside the seat list (crashed on Linux/macOS).
+
 ## 2.0.0 — complete rewrite
 
 ### Added

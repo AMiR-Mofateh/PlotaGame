@@ -17,14 +17,16 @@ namespace plota {
 namespace {
 
 const std::array<GameInfo, kGameCount> kInfos = { {
-    { GameKind::TicTacToe, "tictactoe", 2 },
-    { GameKind::ConnectFour, "connect4", 5 },
-    { GameKind::Othello, "othello", 10 },
-    { GameKind::Gomoku, "gomoku", 10 },
-    { GameKind::Checkers, "checkers", 15 },
-    { GameKind::Chess, "chess", 20 },
-    { GameKind::DotsAndBoxes, "dots", 8 },
-    { GameKind::Mancala, "mancala", 8 },
+    { GameKind::TicTacToe, "tictactoe", 2, 2 },
+    { GameKind::ConnectFour, "connect4", 5, 2 },
+    { GameKind::Othello, "othello", 10, 2 },
+    { GameKind::Gomoku, "gomoku", 10, 2 },
+    { GameKind::Checkers, "checkers", 15, 2 },
+    { GameKind::Chess, "chess", 20, 2 },
+    { GameKind::DotsAndBoxes, "dots", 8, 2 },
+    { GameKind::Mancala, "mancala", 8, 2 },
+    { GameKind::Minesweeper, "minesweeper", 5, 1 },
+    { GameKind::Spades, "spades", 25, 4 },
 } };
 
 QString tr(const char* text)
@@ -43,10 +45,30 @@ const std::array<GameKind, kGameCount>& allGames()
 {
     // Display order in the game library.
     static const std::array<GameKind, kGameCount> order = {
+        GameKind::Chess, GameKind::Spades, GameKind::Minesweeper, GameKind::ConnectFour, GameKind::Othello,
+        GameKind::Checkers, GameKind::Gomoku, GameKind::DotsAndBoxes, GameKind::Mancala, GameKind::TicTacToe,
+    };
+    return order;
+}
+
+const std::array<GameKind, kBoardGameCount>& boardGames()
+{
+    static const std::array<GameKind, kBoardGameCount> order = {
         GameKind::Chess, GameKind::ConnectFour, GameKind::Othello, GameKind::Checkers,
         GameKind::Gomoku, GameKind::DotsAndBoxes, GameKind::Mancala, GameKind::TicTacToe,
     };
     return order;
+}
+
+bool isBoardGame(GameKind kind)
+{
+    return gameInfo(kind).isBoardGame();
+}
+
+bool isRatedGame(const QString& id)
+{
+    const auto kind = gameKindFromId(id);
+    return !kind || gameInfo(*kind).isRated();
 }
 
 std::optional<GameKind> gameKindFromId(const QString& id)
@@ -68,6 +90,8 @@ QString GameInfo::name() const
     case GameKind::Chess: return QCoreApplication::translate("plota::Games", "Chess");
     case GameKind::DotsAndBoxes: return QCoreApplication::translate("plota::Games", "Dots & Boxes");
     case GameKind::Mancala: return QCoreApplication::translate("plota::Games", "Mancala");
+    case GameKind::Minesweeper: return QCoreApplication::translate("plota::Games", "Minesweeper");
+    case GameKind::Spades: return QCoreApplication::translate("plota::Games", "Spades");
     }
     return {};
 }
@@ -83,6 +107,8 @@ QString GameInfo::tagline() const
     case GameKind::Chess: return QCoreApplication::translate("plota::Games", "The timeless game of kings.");
     case GameKind::DotsAndBoxes: return QCoreApplication::translate("plota::Games", "Close boxes, chain your captures.");
     case GameKind::Mancala: return QCoreApplication::translate("plota::Games", "Sow seeds, capture and fill your store.");
+    case GameKind::Minesweeper: return QCoreApplication::translate("plota::Games", "Clear the minefield with pure logic.");
+    case GameKind::Spades: return QCoreApplication::translate("plota::Games", "Bid, team up and take your tricks.");
     }
     return {};
 }
@@ -137,6 +163,26 @@ QString GameInfo::rules() const
             "into your opponent's. If the last seed lands in <b>your store</b>, you move again.</p>"
             "<p>If the last seed lands in an <b>empty pit on your side</b>, you capture it together with the seeds "
             "in the opposite pit. When one side runs out, the remaining seeds go to their owner. Most seeds wins.</p>");
+    case GameKind::Minesweeper:
+        return QCoreApplication::translate("plota::Games",
+            "<p>The field hides a number of mines. <b>Left-click</b> a tile to reveal it; a number tells how many of "
+            "its eight neighbours are mines. Your first click is always safe and opens an area.</p>"
+            "<p><b>Right-click</b> (or long-press, or use flag mode) to plant a flag on a tile you know is a mine. "
+            "Clicking a number whose mines are all flagged reveals its other neighbours at once (chording).</p>"
+            "<p>Reveal every safe tile to win; uncovering a mine ends the game. With <b>No guessing</b> on, every "
+            "board can be solved by logic alone.</p>");
+    case GameKind::Spades:
+        return QCoreApplication::translate("plota::Games",
+            "<p>Four players in two partnerships: you (South) and your partner (North) against West and East. "
+            "Each player gets 13 cards and, starting left of the dealer, <b>bids</b> how many tricks they expect "
+            "to win. A bid of <b>Nil</b> promises to win no tricks at all.</p>"
+            "<p>Follow the suit that was led if you can; otherwise play any card. <b>Spades are trumps</b>: the "
+            "highest spade wins the trick, or else the highest card of the led suit. Spades cannot be led until "
+            "one has been played (unless you hold nothing else).</p>"
+            "<p><b>Scoring:</b> a team that wins at least its combined bid scores 10 points per bid trick plus 1 "
+            "point per extra trick (a <b>bag</b>); falling short costs 10 points per bid trick. Nil scores +100 if "
+            "made and -100 if not. Every 10 bags cost 100 points. The first team to reach the target score wins; "
+            "a team that falls to -200 loses.</p>");
     }
     return {};
 }
@@ -165,6 +211,11 @@ QString GameInfo::sideName(int side) const
     case GameKind::Mancala:
         return side == 0 ? QCoreApplication::translate("plota::Games", "South")
                          : QCoreApplication::translate("plota::Games", "North");
+    case GameKind::Minesweeper:
+        return QCoreApplication::translate("plota::Games", "Player");
+    case GameKind::Spades:
+        return side == 0 ? QCoreApplication::translate("plota::Games", "North-South")
+                         : QCoreApplication::translate("plota::Games", "East-West");
     }
     return {};
 }
@@ -197,6 +248,11 @@ QString describeEndReason(const QString& reason)
         { "timeout", QT_TRANSLATE_NOOP("plota::Games", "Time ran out") },
         { "agreement", QT_TRANSLATE_NOOP("plota::Games", "Draw by agreement") },
         { "disconnect", QT_TRANSLATE_NOOP("plota::Games", "Opponent left the game") },
+        { "cleared", QT_TRANSLATE_NOOP("plota::Games", "Minefield cleared") },
+        { "mine", QT_TRANSLATE_NOOP("plota::Games", "Stepped on a mine") },
+        { "abandoned", QT_TRANSLATE_NOOP("plota::Games", "Game abandoned") },
+        { "target", QT_TRANSLATE_NOOP("plota::Games", "Target score reached") },
+        { "mercy", QT_TRANSLATE_NOOP("plota::Games", "A team fell to -200") },
     };
     for (const auto& r : kReasons)
         if (reason == QLatin1String(r.key))
@@ -231,6 +287,9 @@ std::unique_ptr<IGame> createGame(GameKind kind)
     case GameKind::Chess: return std::make_unique<ChessGame>();
     case GameKind::DotsAndBoxes: return std::make_unique<GameAdapter<DotsAndBoxes>>();
     case GameKind::Mancala: return std::make_unique<GameAdapter<Mancala>>();
+    case GameKind::Minesweeper:
+    case GameKind::Spades:
+        break; // not two-player board games: they have their own engines and pages
     }
     return nullptr;
 }

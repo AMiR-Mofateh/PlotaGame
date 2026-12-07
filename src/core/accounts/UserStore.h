@@ -23,7 +23,7 @@ struct GameStats {
     int played() const { return wins + losses + draws; }
 };
 
-enum class MatchMode { Ai, Local, Online };
+enum class MatchMode { Ai, Local, Online, Solo };
 
 QString matchModeId(MatchMode mode);
 MatchMode matchModeFromId(const QString& id);
@@ -53,6 +53,7 @@ struct UserProfile {
     QDateTime lastLogin;
     QMap<QString, GameStats> stats; // key: GameInfo::id
     QList<MatchRecord> history;     // newest first
+    QMap<QString, int> bestTimes;   // personal records in ms, e.g. "minesweeper/expert"
 
     // Credentials (never stored in plain text).
     QByteArray salt;
@@ -63,8 +64,9 @@ struct UserProfile {
     QByteArray sessionTokenHash;
 
     GameStats totals() const;
-    int points() const;        // leaderboard points: 3 per win, 1 per draw
-    int overallRating() const; // mean rating of the games that were played
+    int points() const;        // leaderboard points: 3 per win, 1 per draw (rated games only)
+    int overallRating() const; // mean rating of the rated games that were played
+    int bestTime(const QString& key) const { return bestTimes.value(key, 0); } // 0 = none
 };
 
 // Persistent local accounts with salted PBKDF2-SHA256 password hashes,
@@ -95,6 +97,8 @@ public:
 
     // Updates statistics, rating and history. Returns the rating change.
     int recordMatch(UserProfile& user, MatchRecord record, int opponentRating);
+    // Stores `ms` if it beats the user's record for `key`; returns true for a new record.
+    bool recordBestTime(UserProfile& user, const QString& key, int ms);
     void resetStats(UserProfile& user);
 
     static bool isValidUsername(const QString& s);
