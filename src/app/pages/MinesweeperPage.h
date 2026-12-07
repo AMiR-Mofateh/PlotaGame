@@ -46,6 +46,12 @@ public:
     void toggleFlag(int cell);
     void chordCell(int cell);
     void giveHint();
+    void pause();
+    void resume();
+    void togglePause();
+    bool isPaused() const { return m_paused; }
+    qint64 elapsedMs() const;
+    void addDemoTime(qint64 ms) { m_accumMs += ms; } // screenshots: a believable clock
 
     static QString levelName(int level);
     static QString formatTime(qint64 ms, bool tenths = true);
@@ -64,7 +70,8 @@ private:
     void refreshStatus();
     void refreshSide();
     void refreshButtons();
-    qint64 elapsedMs() const;
+    void playOpenSound(size_t opened, bool first);
+    void activateCursor(bool flag);
 
     std::unique_ptr<Minesweeper> m_game;
     int m_level = 0;
@@ -72,8 +79,11 @@ private:
     bool m_hintsUsed = false;
     bool m_recorded = false;
     bool m_started = false;
-    QElapsedTimer m_clock;
+    bool m_paused = false;
+    QElapsedTimer m_clock; // runs while the clock is ticking; paused time is banked in m_accumMs
+    qint64 m_accumMs = 0;
     qint64 m_finalMs = -1;
+    int m_noteStep = 2; // position of the opening chime on the pentatonic scale
     QTimer* m_tick = nullptr;
 
     QLabel* m_title = nullptr;
@@ -83,6 +93,8 @@ private:
     QLabel* m_status = nullptr;
     QPushButton* m_backBtn = nullptr;
     QPushButton* m_hintBtn = nullptr;
+    QPushButton* m_pauseBtn = nullptr;
+    QPushButton* m_musicBtn = nullptr;
     QPushButton* m_newBtn = nullptr;
     QPushButton* m_soundBtn = nullptr;
     QPushButton* m_rulesBtn = nullptr;

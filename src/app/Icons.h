@@ -12,7 +12,7 @@ namespace plota::icons {
 enum class Icon {
     Home, Games, Online, Profile, Trophy, Settings, Logout, Back, Undo, Hint, Flag, Half, Restart,
     SoundOn, SoundOff, Rules, Chat, Send, Play, Pause, Server, Plus, Close, Copy, Edit, Clock, Robot,
-    Users, Lan, Crown, Eye, EyeOff, First, Prev, Next, Last, Check, Folder, Code, Info, Star, Spark
+    Users, Lan, Crown, Eye, EyeOff, First, Prev, Next, Last, Check, Folder, Code, Info, Star, Spark, Music, MusicOff
 };
 
 QIcon icon(Icon id, const QColor& color = theme::kText);

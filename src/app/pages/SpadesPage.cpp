@@ -118,7 +118,7 @@ void SpadesPage::buildUi()
     m_hintBtn = makeIconButton(icons::Icon::Hint, tr("Hint (H)"));
     m_soundBtn = makeIconButton(icons::Icon::SoundOn, tr("Sound on/off"));
     m_rulesBtn = makeIconButton(icons::Icon::Rules, tr("How to play"));
-    for (QPushButton* b : { m_hintBtn, m_soundBtn, m_rulesBtn })
+    for (QPushButton* b : { m_hintBtn, makeMusicButton(), m_soundBtn, m_rulesBtn })
         bar->addWidget(b);
     left->addLayout(bar);
 
@@ -464,6 +464,10 @@ void SpadesPage::keyPressEvent(QKeyEvent* event)
 {
     if (event->key() == Qt::Key_H) {
         m_hintBtn->click();
+        return;
+    }
+    if (event->key() == Qt::Key_M) {
+        toggleMusic(window());
         return;
     }
     PlayPage::keyPressEvent(event);

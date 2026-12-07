@@ -235,7 +235,7 @@ void GamePage::buildUi()
     m_restartBtn = makeIconButton(icons::Icon::Restart, tr("Restart"));
     m_soundBtn = makeIconButton(icons::Icon::SoundOn, tr("Sound on/off"));
     m_rulesBtn = makeIconButton(icons::Icon::Rules, tr("How to play"));
-    for (QPushButton* b : { m_hintBtn, m_undoBtn, m_restartBtn, m_soundBtn, m_rulesBtn })
+    for (QPushButton* b : { m_hintBtn, m_undoBtn, m_restartBtn, makeMusicButton(), m_soundBtn, m_rulesBtn })
         bar->addWidget(b);
     left->addLayout(bar);
 
@@ -1013,6 +1013,10 @@ void GamePage::keyPressEvent(QKeyEvent* event)
     }
     if (event->key() == Qt::Key_Escape) {
         requestExit();
+        return;
+    }
+    if (event->key() == Qt::Key_M) {
+        toggleMusic(window());
         return;
     }
     QWidget::keyPressEvent(event);

@@ -380,7 +380,51 @@ int runScreenshots(const QString& outputDir, const QString& language)
             if (!h->mine)
                 page->revealCell(h->cell);
         }
+        page->addDemoTime(47300);
         shot(QStringLiteral("17-minesweeper"), 1200);
+
+        // The same board a quarter of a second after stepping on a mine: blast, shock wave
+        // and the chain reaction starting.
+        int mine = -1;
+        for (int c = 0; c < g->cellCount() && mine < 0; ++c)
+            if (g->isMine(c) && !g->isFlagged(c) && !g->isRevealed(c))
+                mine = c;
+        if (mine >= 0) {
+            page->revealCell(mine);
+            shot(QStringLiteral("23-minesweeper-boom"), 330);
+        }
+        wait(1700);
+        dismissOverlays(&window);
+
+        // A cleared board mid-celebration: flags dropping in, sparkles and fireworks.
+        window.startMinesweeper(1, true);
+        wait(900);
+        const Minesweeper* won = page->game();
+        auto solve = [&](int leaveSafe) {
+            for (int guard = 0; guard < 5000 && !won->isOver(); ++guard) {
+                if (won->isGenerated() && won->safeCellCount() - won->revealedCount() <= leaveSafe)
+                    return;
+                const auto h = won->hint();
+                if (!h)
+                    return;
+                if (h->mine)
+                    page->toggleFlag(h->cell);
+                else
+                    page->revealCell(h->cell);
+            }
+        };
+        const int speed = app().animationSpeed();
+        app().setAnimationSpeed(0); // build the position instantly, animate only the finish
+        page->revealCell(won->index(won->cols() / 2, won->rows() / 2));
+        solve(1);
+        app().setAnimationSpeed(speed);
+        page->addDemoTime(74300);
+        wait(250);
+        solve(0);
+        if (won->state() == Minesweeper::State::Won)
+            shot(QStringLiteral("24-minesweeper-win"), 560);
+        wait(1500);
+        dismissOverlays(&window);
         leaveToHome(window);
     }
     // Spades: bidding, the middle of a hand and the hand summary.

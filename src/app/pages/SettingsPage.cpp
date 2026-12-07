@@ -94,6 +94,20 @@ SettingsPage::SettingsPage(QWidget* parent)
     vl->addWidget(m_volume);
     vl->addWidget(test);
     body->addWidget(settingRow(tr("Volume"), QString(), volumeBox));
+    m_music = new ToggleSwitch;
+    body->addWidget(settingRow(tr("Background music"),
+                               tr("Calm music generated live: lo-fi for Minesweeper, jazz for Spades, ambient everywhere else. "
+                                  "Press M in any game to switch it on or off."),
+                               m_music));
+    m_musicVolume = new QSlider(Qt::Horizontal);
+    m_musicVolume->setRange(0, 100);
+    m_musicVolume->setFixedWidth(200);
+    body->addWidget(settingRow(tr("Music volume"), QString(), m_musicVolume));
+    m_musicStyle = new SegmentedControl;
+    for (int style : { -1, int(MusicMood::Focus), int(MusicMood::Lounge), int(MusicMood::Ambient) })
+        m_musicStyle->addOption(AppContext::musicStyleName(style), style);
+    m_musicStyle->setFixedWidth(470);
+    body->addWidget(settingRow(tr("Music style"), tr("Follow the game you are playing, or keep one style everywhere."), m_musicStyle));
 
     layout->addWidget(section(tr("Gameplay"), body));
     m_hints = new ToggleSwitch;
@@ -149,6 +163,19 @@ SettingsPage::SettingsPage(QWidget* parent)
         app().play(Sfx::Notify);
     });
     connect(test, &QPushButton::clicked, this, [] { app().play(Sfx::Win); });
+    connect(m_music, &QAbstractButton::toggled, this, [this](bool on) {
+        if (!m_loading)
+            app().setMusicEnabled(on);
+    });
+    connect(m_musicVolume, &QSlider::valueChanged, this, [this](int value) {
+        if (!m_loading)
+            app().setMusicVolume(value, !m_musicVolume->isSliderDown()); // live while dragging, saved on release
+    });
+    connect(m_musicVolume, &QSlider::sliderReleased, this, [this] { app().setMusicVolume(m_musicVolume->value()); });
+    connect(m_musicStyle, &SegmentedControl::currentIndexChanged, this, [this] {
+        if (!m_loading)
+            app().setMusicStyle(m_musicStyle->currentData().toInt());
+    });
     connect(m_hints, &QAbstractButton::toggled, this, [this](bool on) {
         if (!m_loading)
             app().setShowLegalHints(on);
@@ -183,6 +210,9 @@ void SettingsPage::refresh()
     m_sound->setChecked(app().soundEnabled());
     m_volume->setValue(app().volume());
     m_volume->setEnabled(app().soundEnabled());
+    m_music->setChecked(app().musicEnabled());
+    m_musicVolume->setValue(app().musicVolume());
+    m_musicStyle->selectData(app().musicStyle());
     m_hints->setChecked(app().showLegalHints());
     m_confirmResign->setChecked(app().confirmResign());
     m_dataPath->setText(app().dataDir());

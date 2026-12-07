@@ -8,6 +8,10 @@ qt_add_library(plota_ui STATIC
     MainWindow.h MainWindow.cpp
     Sound.h Sound.cpp
     Theme.h Theme.cpp
+    audio/Dsp.h
+    audio/Mixer.h audio/Mixer.cpp
+    audio/MusicSynth.h audio/MusicSynth.cpp
+    audio/SfxBank.h audio/SfxBank.cpp
     cards/SpadesSession.h cards/SpadesSession.cpp
     cards/SpadesTable.h cards/SpadesTable.cpp
     game/GameSession.h game/GameSession.cpp

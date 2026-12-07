@@ -25,6 +25,9 @@ private:
     SegmentedControl* m_animation = nullptr;
     ToggleSwitch* m_sound = nullptr;
     QSlider* m_volume = nullptr;
+    ToggleSwitch* m_music = nullptr;
+    QSlider* m_musicVolume = nullptr;
+    SegmentedControl* m_musicStyle = nullptr;
     ToggleSwitch* m_hints = nullptr;
     ToggleSwitch* m_confirmResign = nullptr;
     QLabel* m_dataPath = nullptr;

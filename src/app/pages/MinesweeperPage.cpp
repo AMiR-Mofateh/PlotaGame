@@ -12,6 +12,7 @@
 #include "widgets/Effects.h"
 
 #include <QGridLayout>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -21,6 +22,9 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <iterator>
 
 namespace plota {
 
@@ -127,10 +131,12 @@ void MinesweeperPage::buildUi()
     bar->addLayout(titles);
     bar->addStretch();
     m_hintBtn = makeIconButton(icons::Icon::Hint, tr("Hint (H)"));
+    m_pauseBtn = makeIconButton(icons::Icon::Pause, tr("Pause (P)"));
     m_newBtn = makeIconButton(icons::Icon::Restart, tr("New game (N)"));
+    m_musicBtn = makeMusicButton();
     m_soundBtn = makeIconButton(icons::Icon::SoundOn, tr("Sound on/off"));
     m_rulesBtn = makeIconButton(icons::Icon::Rules, tr("How to play"));
-    for (QPushButton* b : { m_hintBtn, m_newBtn, m_soundBtn, m_rulesBtn })
+    for (QPushButton* b : { m_hintBtn, m_pauseBtn, m_newBtn, m_musicBtn, m_soundBtn, m_rulesBtn })
         bar->addWidget(b);
     left->addLayout(bar);
 
@@ -205,7 +211,9 @@ void MinesweeperPage::buildUi()
     boardGrid->setColumnStretch(1, 1);
     sl->addWidget(m_board);
     sl->addStretch();
-    auto* tip = makeLabel(tr("Tip: click a number whose mines are all flagged to open its neighbours."), QStringLiteral("muted"), side);
+    auto* tip = makeLabel(tr("Tip: click a number whose mines are all flagged to open its neighbours. "
+                             "Keyboard: arrows move, Space opens, X flags, P pauses."),
+                          QStringLiteral("muted"), side);
     tip->setWordWrap(true);
     sl->addWidget(tip);
     root->addWidget(side);
@@ -215,6 +223,21 @@ void MinesweeperPage::buildUi()
 
     connect(m_backBtn, &QPushButton::clicked, this, &MinesweeperPage::requestExit);
     connect(m_hintBtn, &QPushButton::clicked, this, &MinesweeperPage::giveHint);
+    connect(m_pauseBtn, &QPushButton::clicked, this, &MinesweeperPage::togglePause);
+    connect(m_view, &MinesweeperView::resumeRequested, this, &MinesweeperPage::resume);
+    // Switching to another window pauses a running game (the field is hidden meanwhile).
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        static const bool headless = QGuiApplication::platformName() == QLatin1String("offscreen") ||
+                                     QGuiApplication::platformName() == QLatin1String("minimal");
+        if (state != Qt::ApplicationActive && !headless && isVisible() && isMatchInProgress() && !m_paused)
+            pause();
+    });
+    // The page keeps the keyboard: clicking a control must not steal arrows and Space.
+    for (QAbstractButton* b : findChildren<QAbstractButton*>())
+        b->setFocusPolicy(Qt::NoFocus);
+    for (SegmentedControl* s : findChildren<SegmentedControl*>())
+        s->setFocusPolicy(Qt::NoFocus);
+    setFocusPolicy(Qt::StrongFocus);
     connect(m_newBtn, &QPushButton::clicked, this, [this] { confirmThen([this] { restart(); }); });
     connect(m_soundBtn, &QPushButton::clicked, this, [this] {
         app().setSoundEnabled(!app().soundEnabled());
@@ -254,7 +277,10 @@ void MinesweeperPage::startNew(int level, bool noGuess)
     m_hintsUsed = false;
     m_recorded = false;
     m_started = false;
+    m_paused = false;
+    m_accumMs = 0;
     m_finalMs = -1;
+    m_noteStep = 2;
     m_tick->stop();
     {
         const QSignalBlocker block(m_levelSeg);
@@ -268,6 +294,8 @@ void MinesweeperPage::startNew(int level, bool noGuess)
     refreshStatus();
     refreshSide();
     refreshButtons();
+    if (isVisible())
+        setFocus(); // keyboard play continues after "Play again"
 }
 
 void MinesweeperPage::restart()
@@ -310,12 +338,50 @@ qint64 MinesweeperPage::elapsedMs() const
 {
     if (m_finalMs >= 0)
         return m_finalMs;
-    return m_started ? m_clock.elapsed() : 0;
+    if (!m_started)
+        return 0;
+    return m_accumMs + (m_paused || !m_clock.isValid() ? 0 : m_clock.elapsed());
+}
+
+void MinesweeperPage::pause()
+{
+    if (m_paused || !isMatchInProgress())
+        return;
+    m_accumMs += m_clock.elapsed();
+    m_paused = true;
+    m_tick->stop();
+    m_view->hideCursor();
+    m_view->setPaused(true, tr("Paused\nClick the field or press P to continue"));
+    app().play(Sfx::Click);
+    refreshStatus();
+    refreshButtons();
+}
+
+void MinesweeperPage::resume()
+{
+    if (!m_paused)
+        return;
+    m_paused = false;
+    m_clock.start();
+    if (isMatchInProgress())
+        m_tick->start();
+    m_view->setPaused(false);
+    app().play(Sfx::Click);
+    refreshStatus();
+    refreshButtons();
+}
+
+void MinesweeperPage::togglePause()
+{
+    if (m_paused)
+        resume();
+    else
+        pause();
 }
 
 void MinesweeperPage::revealCell(int cell)
 {
-    if (!m_game || m_game->isOver() || cell < 0 || cell >= m_game->cellCount())
+    if (!m_game || m_game->isOver() || m_paused || cell < 0 || cell >= m_game->cellCount())
         return;
     const bool first = !m_game->isGenerated();
     const std::vector<int> opened = m_game->reveal(cell);
@@ -323,41 +389,87 @@ void MinesweeperPage::revealCell(int cell)
         return;
     if (first) {
         m_started = true;
+        m_accumMs = 0;
         m_clock.start();
         m_tick->start();
-        app().play(Sfx::Start);
+        refreshButtons();
     }
+    if (m_game->state() != Minesweeper::State::Lost)
+        playOpenSound(opened.size(), first);
     afterReveal(opened, cell);
 }
 
 void MinesweeperPage::chordCell(int cell)
 {
-    if (!m_game || !m_game->canChord(cell)) {
-        if (m_game && m_game->isRevealed(cell) && !m_game->isOver() && m_game->adjacentMines(cell) > 0)
-            app().play(Sfx::Error);
+    if (!m_game || m_paused)
+        return;
+    if (!m_game->canChord(cell)) {
+        if (!m_game->isRevealed(cell) || m_game->isOver() || m_game->adjacentMines(cell) == 0)
+            return;
+        // Only complain when there is something left to open: clicking a finished number is fine.
+        std::array<int, 8> nb {};
+        const int count = m_game->neighbours(cell, nb);
+        for (int k = 0; k < count; ++k) {
+            const int n = nb[size_t(k)];
+            if (!m_game->isRevealed(n) && !m_game->isFlagged(n)) {
+                app().play(Sfx::Error);
+                m_view->animateChordFail(cell);
+                break;
+            }
+        }
         return;
     }
-    afterReveal(m_game->chord(cell), cell);
+    const std::vector<int> opened = m_game->chord(cell);
+    if (m_game->state() != Minesweeper::State::Lost)
+        playOpenSound(opened.size(), false);
+    afterReveal(opened, cell);
 }
 
 void MinesweeperPage::toggleFlag(int cell)
 {
-    if (!m_game || !m_game->toggleFlag(cell))
+    if (!m_game || m_paused || !m_game->toggleFlag(cell))
         return;
     if (m_game->isFlagged(cell)) {
         m_view->animateFlag(cell);
         app().play(Sfx::FlagSet);
     } else {
-        app().play(Sfx::Click);
-        m_view->update();
+        m_view->animateUnflag(cell);
+        app().play(Sfx::FlagOff);
     }
     refreshStatus();
+}
+
+void MinesweeperPage::playOpenSound(size_t opened, bool first)
+{
+    if (opened == 0)
+        return;
+    if (opened == 1 && !first) {
+        app().play(Sfx::Reveal);
+        return;
+    }
+    // Openings play a soft kalimba fifth that wanders along the D major pentatonic scale
+    // (in tune with the lo-fi music), so a run of cascades sounds like a little melody.
+    static const int kSemitones[] = { -5, -3, 0, 2, 4 };
+    constexpr int kCount = int(std::size(kSemitones));
+    if (!first) {
+        int move = QRandomGenerator::global()->bounded(2) ? 1 : -1;
+        if (opened >= 30)
+            move = 2; // a big opening climbs
+        int next = m_noteStep + move;
+        if (next >= kCount)
+            next = kCount - 3;
+        if (next < 0)
+            next = 1;
+        m_noteStep = next;
+    }
+    const float pitch = std::pow(2.0f, float(kSemitones[m_noteStep]) / 12.0f);
+    app().play(Sfx::Cascade, pitch, opened >= 30 ? 1.0f : 0.8f);
 }
 
 void MinesweeperPage::afterReveal(const std::vector<int>& opened, int origin)
 {
     if (m_game->state() == Minesweeper::State::Lost) {
-        m_finalMs = m_clock.isValid() ? m_clock.elapsed() : 0;
+        m_finalMs = elapsedMs();
         m_tick->stop();
         m_view->animateReveal(opened, origin);
         m_view->animateLoss();
@@ -366,9 +478,8 @@ void MinesweeperPage::afterReveal(const std::vector<int>& opened, int origin)
         return;
     }
     m_view->animateReveal(opened, origin);
-    app().play(opened.size() > 1 ? Sfx::Reveal : Sfx::Click);
     if (m_game->state() == Minesweeper::State::Won) {
-        m_finalMs = m_clock.elapsed();
+        m_finalMs = elapsedMs();
         m_tick->stop();
         m_view->animateWin();
         onGameOver();
@@ -443,7 +554,8 @@ void MinesweeperPage::onGameOver()
     info.showReview = false;
 
     // Let the explosion / victory wave play first.
-    QTimer::singleShot(won ? 650 : 1300, this, [this, info] {
+    const qreal pace = app().animationFactor();
+    QTimer::singleShot(pace <= 0 ? 350 : int((won ? 1250 : 1500) * pace), this, [this, info] {
         if (!isVisible())
             return;
         auto* overlay = new GameOverOverlay(window(), info);
@@ -457,7 +569,7 @@ void MinesweeperPage::onGameOver()
 
 void MinesweeperPage::giveHint()
 {
-    if (!m_game || m_game->isOver())
+    if (!m_game || m_game->isOver() || m_paused)
         return;
     if (!m_game->isGenerated()) {
         m_view->showHint(m_game->bestGuess(), 0);
@@ -493,6 +605,11 @@ void MinesweeperPage::refreshStatus()
         text = tr("Click any tile to start - the first click is always safe");
         break;
     case Minesweeper::State::Playing:
+        if (m_paused) {
+            text = tr("Paused");
+            color = theme::kWarning;
+            break;
+        }
         text = m_view->flagMode() ? tr("Flag mode: clicks place flags") : tr("Clear every safe tile");
         color = m_view->flagMode() ? QColor(0xF4, 0x3F, 0x5E) : theme::kAccent2;
         break;
@@ -513,6 +630,9 @@ void MinesweeperPage::refreshButtons()
 {
     m_soundBtn->setIcon(icons::icon(app().soundEnabled() ? icons::Icon::SoundOn : icons::Icon::SoundOff));
     m_hintBtn->setEnabled(m_game && !m_game->isOver());
+    m_pauseBtn->setEnabled(isMatchInProgress());
+    m_pauseBtn->setIcon(icons::icon(m_paused ? icons::Icon::Play : icons::Icon::Pause, m_paused ? theme::kAccent : theme::kText));
+    m_pauseBtn->setToolTip(m_paused ? tr("Continue (P)") : tr("Pause (P)"));
 }
 
 void MinesweeperPage::refreshSide()
@@ -565,9 +685,61 @@ void MinesweeperPage::refreshSide()
     }
 }
 
+void MinesweeperPage::activateCursor(bool flag)
+{
+    if (!m_game || m_game->isOver())
+        return;
+    if (!m_view->cursorVisible()) {
+        m_view->moveCursor(0, 0); // first press shows where the cursor is
+        return;
+    }
+    const int cell = m_view->cursorCell();
+    if (flag || (m_view->flagMode() && !m_game->isRevealed(cell))) {
+        toggleFlag(cell);
+        return;
+    }
+    if (m_game->isRevealed(cell))
+        chordCell(cell);
+    else if (!m_game->isFlagged(cell))
+        revealCell(cell);
+}
+
 void MinesweeperPage::keyPressEvent(QKeyEvent* event)
 {
+    if (m_paused && event->key() != Qt::Key_M && event->key() != Qt::Key_N && event->key() != Qt::Key_F2) {
+        if (event->key() == Qt::Key_P || event->key() == Qt::Key_Pause || event->key() == Qt::Key_Space ||
+            event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
+            resume();
+        return;
+    }
     switch (event->key()) {
+    case Qt::Key_Left:
+        m_view->moveCursor(-1, 0);
+        return;
+    case Qt::Key_Right:
+        m_view->moveCursor(1, 0);
+        return;
+    case Qt::Key_Up:
+        m_view->moveCursor(0, -1);
+        return;
+    case Qt::Key_Down:
+        m_view->moveCursor(0, 1);
+        return;
+    case Qt::Key_Space:
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        activateCursor(false);
+        return;
+    case Qt::Key_X:
+        activateCursor(true);
+        return;
+    case Qt::Key_P:
+    case Qt::Key_Pause:
+        togglePause();
+        return;
+    case Qt::Key_M:
+        toggleMusic(window());
+        return;
     case Qt::Key_H:
         giveHint();
         return;

@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.1.1 — Sound, music & a livelier Minesweeper
+
+### Added
+- **Background music** you can switch on in any game (music button or the **M** key) or in Settings. It is generated live
+  in code: calm lo-fi for Minesweeper, a jazz trio for Spades and ambient pads elsewhere. It never loops exactly, cross-fades
+  when you change screens and fades out while the window is minimised. Volume and a fixed style can be chosen in Settings.
+  Off by default.
+- **Minesweeper effects**: the board flies in, tiles pop and shatter into chips, a light sweeps over opened areas, flags
+  drop in, squash and sway (and lift off when removed), and hover glows fade smoothly. Stepping on a mine gives a flash,
+  shock waves, sparks and smoke, a chain reaction across the other mines and a red vignette. A win sends a green wave across
+  the field, drops flags on every mine and sets off sparkles and fireworks.
+- Minesweeper **pause** (button or **P**): the clock stops and the field is hidden. A running game pauses on its own when
+  you switch to another window.
+- Minesweeper **keyboard play**: arrows move a cursor, **Space/Enter** opens (or chords a number), **X** flags.
+- Finished numbers (all mines flagged, nothing left to open) are drawn quieter so the live edge of the field stands out.
+
+### Changed
+- **New sound design.** Every effect was redesigned to be soft and warm, without sharp beeps. Opening a tile is a quiet
+  wooden tap (about 7.5 dB quieter and far less bright than before). Opening an area plays a kalimba fifth that wanders
+  along a pentatonic scale, and the explosion is a deep rumble with no hiss.
+- New audio engine: on Windows a real-time mixer streams through its own thread, so effects overlap instead of cutting
+  each other off. The sound device opens in the background, so the first sound never stalls the interface.
+- Clicking a finished number no longer plays an error sound; a chord that cannot fire shows which tiles still need flags.
+- Animations run on precise timers for an even 60 fps on Windows. The confetti repaints only its own pieces.
+
+### Fixed
+- The victory confetti fell at half speed on systems with a coarse timer.
+
 ## 2.1.0 — Spades & Minesweeper
 
 ### Added

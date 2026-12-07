@@ -189,6 +189,36 @@ void paint(QPainter& p, Icon id, const QRectF& rect, const QColor& color, qreal 
         p.restore();
         return;
     }
+    case Icon::Music:
+    case Icon::MusicOff: {
+        // Two beamed eighth notes; "off" dims them and strikes them through.
+        const bool off = id == Icon::MusicOff;
+        QColor notes = color;
+        if (off)
+            notes.setAlphaF(color.alphaF() * 0.55);
+        p.setPen(QPen(notes, 1.9 * strokeScale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawLine(QPointF(9.6, 17.2), QPointF(9.6, 6.2));
+        p.drawLine(QPointF(19.4, 15.2), QPointF(19.4, 4.2));
+        p.setPen(Qt::NoPen);
+        p.setBrush(notes);
+        p.drawPolygon(QPolygonF({ QPointF(8.65, 5.4), QPointF(20.35, 3.0), QPointF(20.35, 6.6), QPointF(8.65, 9.0) }));
+        p.save();
+        p.translate(6.9, 17.6);
+        p.rotate(-22);
+        p.drawEllipse(QPointF(0, 0), 3.2, 2.4);
+        p.restore();
+        p.save();
+        p.translate(16.7, 15.6);
+        p.rotate(-22);
+        p.drawEllipse(QPointF(0, 0), 3.2, 2.4);
+        p.restore();
+        if (off) {
+            p.setPen(QPen(color, 2.0 * strokeScale, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(QPointF(3.5, 3.5), QPointF(20.5, 20.5));
+        }
+        p.restore();
+        return;
+    }
     case Icon::Chat:
         path.addRoundedRect(QRectF(3, 4, 18, 13), 4, 4);
         path.addPath(polyline({ { 8, 17 }, { 7, 21 }, { 12.5, 17 } }));

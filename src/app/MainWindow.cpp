@@ -336,6 +336,7 @@ void MainWindow::navigate(Page page)
         break;
     }
     m_current = page;
+    app().setMusicContext(page == Page::Minesweeper ? MusicMood::Focus : page == Page::Spades ? MusicMood::Lounge : MusicMood::Ambient);
     for (auto it = m_nav.begin(); it != m_nav.end(); ++it)
         it.value()->setChecked(it.key() == page || (playPage(page) && it.key() == Page::Home));
     m_pages->setCurrentAnimated(target);
@@ -404,6 +405,13 @@ void MainWindow::updateUserChip()
     m_chipAvatar->setPerson(user->displayName, QColor(user->avatarColor));
     m_chipName->setText(user->displayName);
     m_chipSub->setText(tr("Rating %1").arg(user->overallRating()));
+}
+
+void MainWindow::changeEvent(QEvent* event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange)
+        app().sound().setSuspended(isMinimized()); // music fades out while minimised
 }
 
 void MainWindow::showEvent(QShowEvent* event)

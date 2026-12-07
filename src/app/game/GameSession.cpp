@@ -259,7 +259,7 @@ void GameSession::requestHint()
         m_stop = std::make_shared<std::atomic<bool>>(false);
     auto stop = m_stop;
     QPointer<GameSession> self(this);
-    AiParams params { 2, m_rng(), 1200 };
+    AiParams params { 2, uint32_t(m_rng()), 1200 }; // mt19937 yields 32-bit values
     QThreadPool::globalInstance()->start([self, snapshot, params, stop, token, ply] {
         const Move move = snapshot->think(params, stop.get());
         QMetaObject::invokeMethod(qApp, [self, token, ply, move] {

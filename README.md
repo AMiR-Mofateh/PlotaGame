@@ -51,12 +51,12 @@ Grab the latest version from the **[Releases page](https://github.com/AMiR-Mofat
 | 🫘 **Mancala** (Kalah) | 6 pits × 4 seeds, store bonus turns, captures, end sweep. | Deep alpha-beta (store-difference evaluation). |
 | ❌ **Tic-Tac-Toe** | The classic. | Perfect play on *Hard/Expert*. |
 | ♠️ **Spades** *(new in 2.1)* | Four players in two partnerships, bidding with **Nil**, spades as trumps (no spade leads until broken), 10/trick contracts, bags with the 10-bag penalty, play to 200/300/500, −200 mercy rule. | Three computer players that only see their own cards: trick-estimating bidder with nil evaluation; *Hard/Expert* play by **Monte Carlo simulation** over deals consistent with everything seen so far (voids included). |
-| 💣 **Minesweeper** *(new in 2.1)* | Beginner 9×9, Intermediate 16×16, Expert 30×16; safe first click, flags, chording, long-press / flag mode, 3BV/s. | **No-guess boards**: a logic solver (single, pair and global-count rules) guarantees every field can be cleared without guessing; the same solver powers **hints** (safe tile, certain mine, wrong flag, best guess). |
+| 💣 **Minesweeper** *(new in 2.1)* | Beginner 9×9, Intermediate 16×16, Expert 30×16; safe first click, flags, chording, long-press / flag mode, pause, keyboard play, 3BV/s. Explosions, chain reactions, shattering tiles and victory fireworks *(2.1.1)*. | **No-guess boards**: a logic solver (single, pair and global-count rules) guarantees every field can be cleared without guessing; the same solver powers **hints** (safe tile, certain mine, wrong flag, best guess). |
 
 ### 🤖 Play your way
 - **vs Computer** with four levels — *Easy, Medium, Hard, Expert* — running on a background thread so the UI never freezes.
 - **Spades** with a computer partner against two computer opponents, a bidding panel with your hand's trick estimate, a live score sheet and hand-by-hand results.
-- **Minesweeper** solo with personal best times per difficulty and a local leaderboard of records.
+- **Minesweeper** solo with personal best times per difficulty and a local leaderboard of records. Pause any time (**P**), or play from the keyboard (arrows, **Space**, **X**).
 - **Two players** on one device (hot-seat).
 - **Online over LAN / internet** with an authoritative server, automatic LAN discovery, lobby, rooms, chat, draw offers, rematches and clocks.
 - Optional **time controls** (1 min, 3+2, 5 min, 10 min), **hints**, **undo**, legal-move highlighting and a **replay viewer** for every finished game.
@@ -66,9 +66,10 @@ Grab the latest version from the **[Releases page](https://github.com/AMiR-Mofat
 - **Elo ratings** per game, win/draw/loss statistics, streaks, full match history and a **leaderboard** of everyone who plays on the computer.
 
 ### ✨ A real desktop app
-- Hand-crafted dark UI with smooth animations: dropping discs, flipping Othello discs, sliding chess pieces, sowing Mancala seeds, dealt and flying cards, rippling Minesweeper reveals, confetti on victory.
+- Hand-crafted dark UI with smooth 60 fps animations: dropping discs, flipping Othello discs, sliding chess pieces, sowing Mancala seeds, dealt and flying cards, Minesweeper tiles that pop and shatter, mines that chain-explode, fireworks and confetti on victory.
 - **English and Persian (فارسی)** interface with right-to-left layout and the Vazirmatn font.
-- Synthesised sound effects (no audio files), high-DPI aware, native dark title bar on Windows 11.
+- **Sound and music made in code** (no audio files): soft synthesised effects mixed in real time, plus optional **background music generated live**: lo-fi for Minesweeper, a jazz trio for Spades, ambient everywhere else. Toggle it with **M**.
+- High-DPI aware, native dark title bar on Windows 11.
 - Proper **installer**, portable build, AppImage and DMG produced by CI for every release.
 
 ## Screenshots
@@ -76,6 +77,7 @@ Grab the latest version from the **[Releases page](https://github.com/AMiR-Mofat
 | | |
 |---|---|
 | <img src="docs/screenshots/spades.png" alt="Spades"> | <img src="docs/screenshots/minesweeper.png" alt="Minesweeper"> |
+| <img src="docs/screenshots/minesweeper-boom.png" alt="Minesweeper explosion and chain reaction"> | <img src="docs/screenshots/minesweeper-win.png" alt="Minesweeper victory wave and fireworks"> |
 | <img src="docs/screenshots/spades-bid.png" alt="Spades bidding"> | <img src="docs/screenshots/spades-summary.png" alt="Spades hand results"> |
 | <img src="docs/screenshots/chess.png" alt="Chess"> | <img src="docs/screenshots/connect-four.png" alt="Connect Four"> |
 | <img src="docs/screenshots/othello.png" alt="Othello"> | <img src="docs/screenshots/checkers.png" alt="Checkers"> |
@@ -83,7 +85,8 @@ Grab the latest version from the **[Releases page](https://github.com/AMiR-Mofat
 | <img src="docs/screenshots/mancala.png" alt="Mancala"> | <img src="docs/screenshots/tic-tac-toe.png" alt="Tic-Tac-Toe"> |
 | <img src="docs/screenshots/new-game.png" alt="New game dialog"> | <img src="docs/screenshots/victory.png" alt="Victory"> |
 | <img src="docs/screenshots/profile.png" alt="Profile"> | <img src="docs/screenshots/leaderboard.png" alt="Leaderboard"> |
-| <img src="docs/screenshots/online.png" alt="Online"> | <img src="docs/screenshots/fa-home.png" alt="Persian interface"> |
+| <img src="docs/screenshots/online.png" alt="Online"> | <img src="docs/screenshots/settings.png" alt="Settings with music options"> |
+| <img src="docs/screenshots/fa-home.png" alt="Persian interface"> | <img src="docs/screenshots/fa-minesweeper.png" alt="Minesweeper in Persian"> |
 
 ## Playing online
 
@@ -121,7 +124,8 @@ Packaging helpers:
 - `installer/windows/Plota.iss` — Inno Setup 6 script for the installer.
 - `.github/workflows/build.yml` — CI that builds, tests and packages Windows, Linux and macOS, and publishes a GitHub release for every `v*` tag.
 
-Useful command-line options: `--lang fa|en`, `--data-dir <dir>`, `--smoke-test`, `--screenshots <dir>`.
+Useful command-line options: `--lang fa|en`, `--data-dir <dir>`, `--smoke-test`, `--screenshots <dir>`,
+`--render-audio <dir>` (writes every sound effect and a sample of each music style as WAV files).
 
 ## Architecture
 
@@ -142,8 +146,10 @@ flowchart LR
         session["GameSession<br/>turns · AI threads · clocks · undo"]
         boards["Animated board views"]
         pages["Pages & overlays"]
-        cardui["SpadesSession + table<br/>Minesweeper view"]
+        cardui["SpadesSession + table<br/>Minesweeper view + particles"]
+        audio["Sound engine<br/>synth · mixer · generative music"]
         pages --> cardui
+        pages --> audio
         cardui --> extra
         boards --> session
         pages --> session
@@ -166,13 +172,14 @@ src/
 │   ├── net/         Protocol, GameServer, GameClient, LanDiscovery
 │   └── Search.h     negamax alpha-beta with iterative deepening, TT, killers, quiescence
 ├── app/             the desktop application (Qt Widgets)
+│   ├── audio/       effect synthesis, generative music, real-time mixer and output thread
 │   ├── game/        GameSession + one animated BoardView per game, MinesweeperView
 │   ├── cards/       SpadesSession (turn flow, AI threads) and the animated SpadesTable
 │   ├── pages/       Auth, Home, Game, Minesweeper, Spades, Online, Profile/Leaderboard, Settings
 │   ├── overlays/    in-window dialogs (new game, game over, rules, confirmations)
 │   └── widgets/     custom controls, effects, game art
 └── server/          plota-server (headless dedicated server)
-tests/               Qt Test suites (games, Spades, Minesweeper, accounts, network, session, online and new-game UI)
+tests/               Qt Test suites (games, Spades, Minesweeper, audio, accounts, network, session, online and new-game UI)
 ```
 
 Every game is a small value type (`generate / play / status / evaluate / hash`), so one templated searcher drives

@@ -25,6 +25,9 @@ void AppContext::initialize(const QString& dataDirOverride)
     m_user = nullptr;
     m_sound.setEnabled(soundEnabled());
     m_sound.setVolume(volume());
+    m_sound.setMusicVolume(musicVolume());
+    applyMusicMood();
+    m_sound.setMusicEnabled(musicEnabled());
 }
 
 void AppContext::signIn(UserProfile* user, bool remember)
@@ -117,6 +120,67 @@ void AppContext::setVolume(int percent)
     setValue(QStringLiteral("sound/volume"), percent);
     m_sound.setVolume(percent);
     emit settingsChanged();
+}
+
+bool AppContext::musicEnabled() const
+{
+    return value(QStringLiteral("music/enabled"), false).toBool();
+}
+
+void AppContext::setMusicEnabled(bool on)
+{
+    setValue(QStringLiteral("music/enabled"), on);
+    m_sound.setMusicEnabled(on);
+    emit settingsChanged();
+}
+
+int AppContext::musicVolume() const
+{
+    return std::clamp(value(QStringLiteral("music/volume"), 40).toInt(), 0, 100);
+}
+
+void AppContext::setMusicVolume(int percent, bool persist)
+{
+    m_sound.setMusicVolume(percent);
+    if (!persist)
+        return;
+    setValue(QStringLiteral("music/volume"), std::clamp(percent, 0, 100));
+    emit settingsChanged();
+}
+
+int AppContext::musicStyle() const
+{
+    const int style = value(QStringLiteral("music/style"), -1).toInt();
+    return style >= 0 && style <= int(MusicMood::Ambient) ? style : -1;
+}
+
+void AppContext::setMusicStyle(int style)
+{
+    setValue(QStringLiteral("music/style"), style >= 0 && style <= int(MusicMood::Ambient) ? style : -1);
+    applyMusicMood();
+    emit settingsChanged();
+}
+
+void AppContext::setMusicContext(MusicMood mood)
+{
+    m_musicContext = mood;
+    applyMusicMood();
+}
+
+void AppContext::applyMusicMood()
+{
+    const int style = musicStyle();
+    m_sound.setMusicMood(style >= 0 ? MusicMood(style) : m_musicContext);
+}
+
+QString AppContext::musicStyleName(int style)
+{
+    switch (style) {
+    case int(MusicMood::Focus): return tr("Lo-fi focus");
+    case int(MusicMood::Lounge): return tr("Jazz lounge");
+    case int(MusicMood::Ambient): return tr("Ambient");
+    default: return tr("Match the game");
+    }
 }
 
 bool AppContext::showLegalHints() const

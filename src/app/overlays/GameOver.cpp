@@ -10,10 +10,14 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QRandomGenerator>
+#include <QElapsedTimer>
+#include <QRegion>
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
+#include <memory>
 
 namespace plota {
 
@@ -111,17 +115,30 @@ void Confetti::burst(QWidget* host)
     c->show();
     c->raise();
     auto* timer = new QTimer(c);
+    timer->setTimerType(Qt::PreciseTimer); // steady 60 fps on Windows
     timer->setInterval(16);
-    QObject::connect(timer, &QTimer::timeout, c, [c] {
-        const qreal dt = 0.016;
-        c->m_age += dt;
+    auto clock = std::make_shared<QElapsedTimer>();
+    clock->start();
+    QObject::connect(timer, &QTimer::timeout, c, [c, clock] {
+        // Real elapsed time keeps the fall speed right even if a frame is late, and only the
+        // pieces themselves are repainted, not the whole window underneath.
+        const qreal age = clock->elapsed() / 1000.0;
+        const qreal dt = std::clamp(age - c->m_age, 0.0, 0.05);
+        c->m_age = age;
+        QRegion dirty;
+        const QRect bounds = c->rect();
         for (Particle& pt : c->m_particles) {
+            const QRect before = QRectF(pt.pos.x() - pt.size, pt.pos.y() - pt.size, 2 * pt.size, 2 * pt.size).toAlignedRect();
             pt.pos += pt.vel * dt;
             pt.vel.ry() += 40 * dt;
             pt.vel.rx() += std::sin(c->m_age * 3 + pt.size) * 12 * dt;
             pt.angle += pt.spin * dt;
+            const QRect after = QRectF(pt.pos.x() - pt.size, pt.pos.y() - pt.size, 2 * pt.size, 2 * pt.size).toAlignedRect();
+            const QRect area = (before | after) & bounds;
+            if (!area.isEmpty())
+                dirty += area;
         }
-        c->update();
+        c->update(dirty);
         if (c->m_age > 4.0)
             c->deleteLater();
     });

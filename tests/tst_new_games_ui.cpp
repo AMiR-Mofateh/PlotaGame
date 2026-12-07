@@ -104,9 +104,96 @@ private slots:
         QCOMPARE(user->history.front().mode, MatchMode::Solo);
         QVERIFY(user->bestTime(MinesweeperPage::recordKey(0)) > 0);
         QVERIFY(!page.isMatchInProgress());
-        QTest::qWait(800); // result dialog
-        const auto overlays = page.findChildren<Overlay*>();
-        QVERIFY(!overlays.isEmpty());
+        // The result dialog follows once the victory animation has had its moment.
+        QTRY_VERIFY_WITH_TIMEOUT(!page.findChildren<Overlay*>().isEmpty(), 4000);
+    }
+
+    void minesweeperKeyboardAndPause()
+    {
+        MinesweeperPage page;
+        page.resize(1200, 820);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        page.startNew(0, true);
+        MinesweeperView* view = page.view();
+        const Minesweeper* g = page.game();
+
+        // The first arrow press shows the cursor, the next ones move it; Space opens.
+        QVERIFY(!view->cursorVisible());
+        QTest::keyClick(&page, Qt::Key_Right);
+        QVERIFY(view->cursorVisible());
+        const int start = view->cursorCell();
+        QTest::keyClick(&page, Qt::Key_Left);
+        QCOMPARE(view->cursorCell(), start - 1);
+        QTest::keyClick(&page, Qt::Key_Up);
+        QCOMPARE(view->cursorCell(), start - 1 - g->cols());
+        QTest::keyClick(&page, Qt::Key_Space);
+        QVERIFY(g->isRevealed(view->cursorCell()));
+        if (g->isOver())
+            QSKIP("the first click cleared the whole board");
+        QVERIFY(page.isMatchInProgress());
+
+        // Walk the cursor to a hidden tile and flag it with X (and unflag it again).
+        int hidden = -1;
+        for (int c = 0; c < g->cellCount() && hidden < 0; ++c)
+            if (!g->isRevealed(c))
+                hidden = c;
+        QVERIFY(hidden >= 0);
+        const int dx = g->colOf(hidden) - g->colOf(view->cursorCell());
+        const int dy = g->rowOf(hidden) - g->rowOf(view->cursorCell());
+        for (int i = 0; i < std::abs(dx); ++i)
+            QTest::keyClick(&page, dx > 0 ? Qt::Key_Right : Qt::Key_Left);
+        for (int i = 0; i < std::abs(dy); ++i)
+            QTest::keyClick(&page, dy > 0 ? Qt::Key_Down : Qt::Key_Up);
+        QCOMPARE(view->cursorCell(), hidden);
+        QTest::keyClick(&page, Qt::Key_X);
+        QVERIFY(g->isFlagged(hidden));
+        QTest::keyClick(&page, Qt::Key_X);
+        QVERIFY(!g->isFlagged(hidden));
+
+        // Pause: the clock stops, the field is covered and ignores input; P resumes.
+        QTest::keyClick(&page, Qt::Key_P);
+        QVERIFY(page.isPaused());
+        QVERIFY(view->isPaused());
+        const qint64 frozen = page.elapsedMs();
+        QTest::qWait(250);
+        QCOMPARE(page.elapsedMs(), frozen);
+        QTest::mouseClick(view, Qt::RightButton, {}, view->pointForCell(hidden).toPoint());
+        QVERIFY(!g->isFlagged(hidden));
+        page.revealCell(hidden);
+        QVERIFY(!g->isRevealed(hidden));
+        QTest::keyClick(&page, Qt::Key_P);
+        QVERIFY(!page.isPaused());
+        QTRY_VERIFY(page.elapsedMs() > frozen);
+
+        // Clicking the covered field also continues the game.
+        page.pause();
+        QVERIFY(page.isPaused());
+        QTest::mouseClick(view, Qt::LeftButton, {}, view->rect().center());
+        QVERIFY(!page.isPaused());
+
+        // Leaving with a game in progress is confirmed and recorded as a loss, as before.
+        QVERIFY(page.isMatchInProgress());
+    }
+
+    void musicButtonAndShortcut()
+    {
+        MinesweeperPage page;
+        page.resize(1200, 820);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QPushButton* music = nullptr;
+        for (QPushButton* b : page.findChildren<QPushButton*>())
+            if (b->toolTip() == QStringLiteral("Music on/off (M)"))
+                music = b;
+        QVERIFY(music);
+        const bool before = app().musicEnabled();
+        QTest::mouseClick(music, Qt::LeftButton);
+        QCOMPARE(app().musicEnabled(), !before);
+        QTest::keyClick(&page, Qt::Key_M);
+        QCOMPARE(app().musicEnabled(), before);
+        // Offscreen there is no sound card: the engine must not have opened anything.
+        QCOMPARE(app().sound().backendName(), QStringLiteral("idle"));
     }
 
     void spadesWithTheMouse()

@@ -2,7 +2,9 @@
 
 #include "AppContext.h"
 #include "Theme.h"
+#include "widgets/Effects.h"
 
+#include <QCoreApplication>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -386,6 +388,30 @@ QPushButton* makeIconButton(icons::Icon icon, const QString& tooltip, QWidget* p
     b->setCursor(Qt::PointingHandCursor);
     b->setFixedSize(40, 40);
     return b;
+}
+
+QPushButton* makeMusicButton(QWidget* parent)
+{
+    auto* button = makeIconButton(icons::Icon::Music, QCoreApplication::translate("plota::Controls", "Music on/off (M)"), parent);
+    auto refresh = [button] {
+        const bool on = app().musicEnabled();
+        button->setIcon(icons::icon(on ? icons::Icon::Music : icons::Icon::MusicOff, on ? theme::kAccent : theme::kTextDim));
+    };
+    refresh();
+    QObject::connect(&app(), &AppContext::settingsChanged, button, refresh);
+    QObject::connect(button, &QPushButton::clicked, button, [button] { toggleMusic(button->window()); });
+    return button;
+}
+
+void toggleMusic(QWidget* toastHost)
+{
+    const bool on = !app().musicEnabled();
+    app().setMusicEnabled(on);
+    if (!toastHost)
+        return;
+    const QString style = AppContext::musicStyleName(int(app().sound().musicMood()));
+    Toast::show(toastHost, on ? QCoreApplication::translate("plota::Controls", "Music on \u00B7 %1").arg(style)
+                              : QCoreApplication::translate("plota::Controls", "Music off"));
 }
 
 QLabel* makeLabel(const QString& text, const QString& role, QWidget* parent)

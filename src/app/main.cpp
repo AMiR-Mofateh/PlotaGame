@@ -12,6 +12,7 @@
 #include <QIcon>
 #include <QPalette>
 #include <QStyleFactory>
+#include <QTimer>
 
 #include <cstdio>
 
@@ -69,8 +70,19 @@ int main(int argc, char* argv[])
     QCommandLineOption langOption(QStringLiteral("lang"), QStringLiteral("Interface language (en, fa)."), QStringLiteral("code"));
     QCommandLineOption smokeOption(QStringLiteral("smoke-test"), QStringLiteral("Run a quick self-test and exit."));
     QCommandLineOption shotsOption(QStringLiteral("screenshots"), QStringLiteral("Render all screens into <dir> and exit."), QStringLiteral("dir"));
-    parser.addOptions({ dataDirOption, langOption, smokeOption, shotsOption });
+    QCommandLineOption audioOption(QStringLiteral("render-audio"),
+                                   QStringLiteral("Write every sound effect and a sample of each music style as WAV files into <dir> and exit."),
+                                   QStringLiteral("dir"));
+    parser.addOptions({ dataDirOption, langOption, smokeOption, shotsOption, audioOption });
     parser.process(application);
+
+    if (parser.isSet(audioOption)) {
+        QStringList report;
+        const bool ok = plota::SoundEngine::exportSamples(parser.value(audioOption), 40.0, &report);
+        for (const QString& line : report)
+            std::printf("%s\n", qPrintable(line));
+        return ok ? 0 : 1;
+    }
 
     loadFonts();
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
@@ -82,14 +94,19 @@ int main(int argc, char* argv[])
         std::setvbuf(stdout, nullptr, _IONBF, 0);
         std::setvbuf(stderr, nullptr, _IONBF, 0);
     }
+    // The audio thread must stop while the application object still exists.
+    auto finish = [](int code) {
+        plota::app().sound().shutdown();
+        return code;
+    };
     if (parser.isSet(smokeOption)) {
         plota::applyLanguage(QStringLiteral("en"));
-        return plota::runSmokeTest();
+        return finish(plota::runSmokeTest());
     }
     if (parser.isSet(shotsOption)) {
         const QString language = parser.value(langOption).isEmpty() ? QStringLiteral("en") : parser.value(langOption);
         plota::applyLanguage(language);
-        return plota::runScreenshots(parser.value(shotsOption), language);
+        return finish(plota::runScreenshots(parser.value(shotsOption), language));
     }
 
     plota::app().initialize(parser.value(dataDirOption));
@@ -99,5 +116,7 @@ int main(int argc, char* argv[])
 
     plota::MainWindow window;
     window.show();
-    return application.exec();
+    // Open the sound device in the background once the window is up.
+    QTimer::singleShot(300, &window, [] { plota::app().sound().prepare(); });
+    return finish(application.exec());
 }

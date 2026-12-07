@@ -27,7 +27,7 @@ public:
     bool tryResumeSession();
 
     SoundEngine& sound() { return m_sound; }
-    void play(Sfx effect) { m_sound.play(effect); }
+    void play(Sfx effect, float pitch = 1.0f, float gain = 1.0f) { m_sound.play(effect, pitch, gain); }
 
     // Settings -------------------------------------------------------------
     QString language() const;
@@ -36,6 +36,15 @@ public:
     void setSoundEnabled(bool on);
     int volume() const;
     void setVolume(int percent);
+    bool musicEnabled() const;
+    void setMusicEnabled(bool on);
+    int musicVolume() const;
+    void setMusicVolume(int percent, bool persist = true);
+    int musicStyle() const; // -1 = match the current game, otherwise a MusicMood
+    void setMusicStyle(int style);
+    // The screen's natural music (Minesweeper: lo-fi, Spades: jazz, elsewhere: ambient).
+    void setMusicContext(MusicMood mood);
+    static QString musicStyleName(int style);
     bool showLegalHints() const;
     void setShowLegalHints(bool on);
     bool confirmResign() const;
@@ -64,7 +73,10 @@ private:
     std::unique_ptr<UserStore> m_users;
     std::unique_ptr<QSettings> m_settings;
     UserProfile* m_user = nullptr;
+    void applyMusicMood();
+
     SoundEngine m_sound;
+    MusicMood m_musicContext = MusicMood::Ambient;
     bool m_offline = false;
 };
 

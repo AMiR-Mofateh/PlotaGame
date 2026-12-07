@@ -2,6 +2,25 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="fa_IR">
 <context>
+    <name>plota::AppContext</name>
+    <message>
+        <source>Lo-fi focus</source>
+        <translation>لوفای آرام</translation>
+    </message>
+    <message>
+        <source>Jazz lounge</source>
+        <translation>جاز لانژ</translation>
+    </message>
+    <message>
+        <source>Ambient</source>
+        <translation>امبینت</translation>
+    </message>
+    <message>
+        <source>Match the game</source>
+        <translation>هماهنگ با بازی</translation>
+    </message>
+</context>
+<context>
     <name>plota::AuthPage</name>
     <message>
         <source>Too weak</source>
@@ -176,6 +195,21 @@ reimagined.</source>
     <message>
         <source>Password updated. You can sign in now.</source>
         <translation>رمز عبور تغییر کرد. حالا می‌توانی وارد شوی.</translation>
+    </message>
+</context>
+<context>
+    <name>plota::Controls</name>
+    <message>
+        <source>Music on/off (M)</source>
+        <translation>روشن/خاموش کردن موسیقی (M)</translation>
+    </message>
+    <message>
+        <source>Music on · %1</source>
+        <translation>موسیقی روشن شد · %1</translation>
+    </message>
+    <message>
+        <source>Music off</source>
+        <translation>موسیقی خاموش شد</translation>
     </message>
 </context>
 <context>
@@ -1166,10 +1200,6 @@ reimagined.</source>
         <translation>بهترین زمان‌های تو</translation>
     </message>
     <message>
-        <source>Tip: click a number whose mines are all flagged to open its neighbours.</source>
-        <translation>نکته: روی عددی که همه‌ی مین‌های اطرافش پرچم خورده‌اند کلیک کن تا خانه‌های کناری‌اش باز شوند.</translation>
-    </message>
-    <message>
         <source>Applies from the next game</source>
         <translation>از بازی بعدی اعمال می‌شود</translation>
     </message>
@@ -1280,6 +1310,28 @@ reimagined.</source>
     <message>
         <source>No records yet - be the first!</source>
         <translation>هنوز رکوردی ثبت نشده - اولین نفر باش!</translation>
+    </message>
+    <message>
+        <source>Pause (P)</source>
+        <translation>توقف (P)</translation>
+    </message>
+    <message>
+        <source>Tip: click a number whose mines are all flagged to open its neighbours. Keyboard: arrows move, Space opens, X flags, P pauses.</source>
+        <translation>نکته: روی عددی که همه‌ی مین‌های اطرافش پرچم خورده‌اند کلیک کن تا خانه‌های کناری‌اش باز شوند. صفحه‌کلید: جهت‌نماها حرکت، Space باز کردن، X پرچم، P توقف.</translation>
+    </message>
+    <message>
+        <source>Paused
+Click the field or press P to continue</source>
+        <translation>بازی متوقف شد
+برای ادامه روی صفحه کلیک کن یا P را بزن</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>متوقف شد</translation>
+    </message>
+    <message>
+        <source>Continue (P)</source>
+        <translation>ادامه (P)</translation>
     </message>
 </context>
 <context>
@@ -1878,6 +1930,26 @@ Friends can join at: %4</source>
     <message>
         <source>Statistics cleared</source>
         <translation>آمار پاک شد</translation>
+    </message>
+    <message>
+        <source>Background music</source>
+        <translation>موسیقی پس‌زمینه</translation>
+    </message>
+    <message>
+        <source>Calm music generated live: lo-fi for Minesweeper, jazz for Spades, ambient everywhere else. Press M in any game to switch it on or off.</source>
+        <translation>موسیقی آرامی که همان لحظه ساخته می‌شود: لوفای برای مین‌یاب، جاز برای اسپیدز و امبینت برای بقیه. در هر بازی با کلید M روشن یا خاموشش کن.</translation>
+    </message>
+    <message>
+        <source>Music volume</source>
+        <translation>بلندی موسیقی</translation>
+    </message>
+    <message>
+        <source>Music style</source>
+        <translation>سبک موسیقی</translation>
+    </message>
+    <message>
+        <source>Follow the game you are playing, or keep one style everywhere.</source>
+        <translation>سبک را با بازی‌ای که انجام می‌دهی هماهنگ کن یا یک سبک را همه‌جا نگه دار.</translation>
     </message>
 </context>
 <context>

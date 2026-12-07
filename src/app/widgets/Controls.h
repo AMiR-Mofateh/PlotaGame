@@ -126,6 +126,10 @@ private:
 QPushButton* makeButton(const QString& text, const QString& variant = {}, icons::Icon icon = icons::Icon::Spark,
                         bool withIcon = false, QWidget* parent = nullptr);
 QPushButton* makeIconButton(icons::Icon icon, const QString& tooltip, QWidget* parent = nullptr);
+// Background-music toggle for game screens; keeps its icon in sync with the setting.
+QPushButton* makeMusicButton(QWidget* parent = nullptr);
+// Turns the music on or off and shows which style is playing.
+void toggleMusic(QWidget* toastHost);
 QLabel* makeLabel(const QString& text, const QString& role = {}, QWidget* parent = nullptr);
 QFrame* makeCard(QWidget* parent = nullptr);
 QFrame* makeDivider(QWidget* parent = nullptr);
