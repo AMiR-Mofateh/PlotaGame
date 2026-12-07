@@ -1,0 +1,8 @@
+# Normalise text to LF in the repository; Git converts per platform on checkout.
+* text=auto
+
+*.png binary
+*.bmp binary
+*.ico binary
+*.icns binary
+*.ttf binary

@@ -1,0 +1,32 @@
+#include <winver.h>
+
+IDI_ICON1 ICON "@PLOTA_ASSETS@/icons/plota.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @PLOTA_VERSION_COMMAS@
+ PRODUCTVERSION @PLOTA_VERSION_COMMAS@
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Plota\0"
+            VALUE "FileDescription", "Plota - Board Game Hub\0"
+            VALUE "FileVersion", "@PROJECT_VERSION@\0"
+            VALUE "InternalName", "PlotaGame\0"
+            VALUE "LegalCopyright", "AmirMohammad Mofateh\0"
+            VALUE "OriginalFilename", "PlotaGame.exe\0"
+            VALUE "ProductName", "Plota\0"
+            VALUE "ProductVersion", "@PROJECT_VERSION@\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

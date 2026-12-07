@@ -1,0 +1,266 @@
+name: Build, test & release
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: '6.8.3'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+          else
+            v=$(grep -Po '(?<=VERSION )[0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | head -n1)
+            echo "version=${v}" >> "$GITHUB_OUTPUT"
+          fi
+
+  windows:
+    name: Windows x64 (installer + portable)
+    needs: version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt + MinGW + Ninja
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_mingw
+          archives: 'qtbase qttools qttranslations qtdeclarative'
+          tools: 'tools_mingw1310 tools_ninja'
+          cache: true
+
+      - name: Use the MinGW 13 toolchain Qt was built with
+        shell: pwsh
+        run: |
+          $mingw = Join-Path $env:IQTA_TOOLS 'mingw1310_64\bin'
+          if (-not (Test-Path (Join-Path $mingw 'g++.exe'))) { throw "MinGW 13 not found in $mingw" }
+          $mingw | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "CC=$mingw\gcc.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CXX=$mingw\g++.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          ninja --version
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build --parallel
+
+      - name: Unit & integration tests
+        shell: pwsh
+        run: ctest --test-dir build --output-on-failure --timeout 300
+
+      - name: Deploy (windeployqt) + smoke test
+        shell: pwsh
+        run: ./scripts/deploy-windows.ps1 -BuildDir build -OutDir dist/Plota
+
+      - name: Portable ZIP
+        shell: pwsh
+        run: Compress-Archive -Path dist/Plota -DestinationPath "dist/Plota-$env:VERSION-Windows-x64-Portable.zip"
+
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $candidates = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
+            $path = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $path) {
+              choco install innosetup -y --no-progress
+              $path = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            }
+          } else { $path = $iscc.Source }
+          & $path "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\dist\Plota" "/DOutputDir=$PWD\dist" installer\windows\Plota.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - name: Verify installer (silent install, smoke test, uninstall)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter "Plota-*-Setup.exe" | Select-Object -First 1
+          $target = "$env:RUNNER_TEMP\PlotaInstallTest"
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=$target" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exit code $($p.ExitCode)" }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $p = Start-Process "$target\PlotaGame.exe" -ArgumentList '--smoke-test' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "Installed app smoke test failed ($($p.ExitCode))" }
+          $p = Start-Process "$target\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstaller exit code $($p.ExitCode)" }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plota-windows
+          path: |
+            dist/Plota-*-Setup.exe
+            dist/Plota-*-Portable.zip
+          if-no-files-found: error
+
+  linux:
+    name: Linux x86_64 (AppImage)
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # No FUSE on the runners: let AppImages (linuxdeploy and ours) self-extract.
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-xinerama0 libxcb-xkb1 libfontconfig1 fonts-dejavu-core file
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+
+      - name: Configure & build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --parallel
+
+      - name: Unit & integration tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure --timeout 300
+
+      - name: AppImage
+        run: |
+          DESTDIR=$PWD/AppDir cmake --install build
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
+          export QMAKE="$QT_ROOT_DIR/bin/qmake"
+          export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib:${LD_LIBRARY_PATH}"
+          export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so"
+          export LDAI_OUTPUT="Plota-${VERSION}-Linux-x86_64.AppImage"
+          export OUTPUT="$LDAI_OUTPUT"
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage \
+            --desktop-file AppDir/usr/share/applications/plota.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/plota.png
+          ls -la *.AppImage
+
+      - name: Smoke test the AppImage
+        run: |
+          chmod +x Plota-*.AppImage
+          QT_QPA_PLATFORM=offscreen ./Plota-${VERSION}-Linux-x86_64.AppImage --smoke-test
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plota-linux
+          path: Plota-*.AppImage
+          if-no-files-found: error
+
+  macos:
+    name: macOS universal (DMG)
+    needs: version
+    runs-on: macos-15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: desktop
+          arch: clang_64
+          cache: true
+
+      - name: Configure & build
+        run: |
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          cmake --build build --parallel
+
+      - name: Unit & integration tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure --timeout 300
+
+      - name: Bundle & DMG
+        run: |
+          APP=$(find build -maxdepth 4 -name 'Plota.app' -type d | head -n1)
+          echo "App bundle: $APP"
+          "$QT_ROOT_DIR/bin/macdeployqt" "$APP" -always-overwrite
+          # macdeployqt rewrites install names, which invalidates the linker's signature;
+          # Apple Silicon refuses to run unsigned code, so re-sign ad hoc.
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          lipo -info "$APP/Contents/MacOS/Plota"
+          "$APP/Contents/MacOS/Plota" --smoke-test
+          mkdir -p dmg && cp -R "$APP" dmg/ && ln -s /Applications dmg/Applications
+          DMG="Plota-${VERSION}-macOS-universal.dmg"
+          for attempt in 1 2 3 4 5; do
+            hdiutil create -volname "Plota" -srcfolder dmg -ov -format UDZO "$DMG" && break
+            echo "hdiutil failed (attempt $attempt), retrying"
+            sleep 15
+          done
+          test -f "$DMG"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plota-macos
+          path: Plota-*.dmg
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: [version, windows, linux, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: Plota ${{ github.ref_name }}
+          body_path: docs/release-notes/${{ github.ref_name }}.md
+          files: artifacts/*
+          fail_on_unmatched_files: true
+          make_latest: true

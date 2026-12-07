@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Plota
+GenericName=Board Game Hub
+Comment=Classic board games with AI opponents and LAN multiplayer
+Exec=PlotaGame
+Icon=plota
+Terminal=false
+Categories=Game;BoardGame;
+Keywords=chess;checkers;othello;connect four;gomoku;mancala;

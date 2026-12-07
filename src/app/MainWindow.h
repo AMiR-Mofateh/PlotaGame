@@ -1,0 +1,82 @@
+#pragma once
+
+#include "GameTypes.h"
+#include "game/GameSession.h"
+
+#include <QMainWindow>
+#include <QMap>
+
+class QLabel;
+class QPushButton;
+class QButtonGroup;
+
+namespace plota {
+
+class AuthPage;
+class AvatarWidget;
+class FadeStack;
+class GameClient;
+class GamePage;
+class HomePage;
+class LeaderboardPage;
+class OnlinePage;
+class ProfilePage;
+class SettingsPage;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+
+public:
+    enum class Page { Home, Online, Profile, Leaderboard, Settings, Game };
+
+    explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override;
+
+    QWidget* host() const;
+    void navigate(Page page);
+    void startGame(const SessionConfig& config);
+    void openSetup(GameKind kind);
+    void rebuildUi();
+
+    GamePage* gamePage() const { return m_game; }
+    GameClient* client() const { return m_client; }
+    OnlinePage* onlinePage() const { return m_online; }
+    Page currentPage() const { return m_current; }
+
+protected:
+    void showEvent(QShowEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
+
+private:
+    void buildUi();
+    QWidget* buildShell();
+    void onUserChanged();
+    void updateUserChip();
+    void applyDarkTitleBar();
+
+    QWidget* m_root = nullptr;
+    FadeStack* m_top = nullptr;
+    AuthPage* m_auth = nullptr;
+    QWidget* m_shell = nullptr;
+    FadeStack* m_pages = nullptr;
+    QButtonGroup* m_navGroup = nullptr;
+    QMap<Page, QPushButton*> m_nav;
+    HomePage* m_home = nullptr;
+    OnlinePage* m_online = nullptr;
+    ProfilePage* m_profile = nullptr;
+    LeaderboardPage* m_leaderboard = nullptr;
+    SettingsPage* m_settings = nullptr;
+    GamePage* m_game = nullptr;
+    AvatarWidget* m_chipAvatar = nullptr;
+    QLabel* m_chipName = nullptr;
+    QLabel* m_chipSub = nullptr;
+    GameClient* m_client = nullptr;
+    Page m_current = Page::Home;
+    Page m_pending = Page::Home;
+    bool m_titleBarStyled = false;
+};
+
+// Installs the translators for `code` ("en" / "fa") and the matching layout direction.
+void applyLanguage(const QString& code);
+
+} // namespace plota
