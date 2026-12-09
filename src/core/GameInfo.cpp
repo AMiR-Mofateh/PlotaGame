@@ -27,6 +27,7 @@ const std::array<GameInfo, kGameCount> kInfos = { {
     { GameKind::Mancala, "mancala", 8, 2 },
     { GameKind::Minesweeper, "minesweeper", 5, 1 },
     { GameKind::Spades, "spades", 25, 4 },
+    { GameKind::Uno, "uno", 15, 8 },
 } };
 
 QString tr(const char* text)
@@ -45,7 +46,7 @@ const std::array<GameKind, kGameCount>& allGames()
 {
     // Display order in the game library.
     static const std::array<GameKind, kGameCount> order = {
-        GameKind::Chess, GameKind::Spades, GameKind::Minesweeper, GameKind::ConnectFour, GameKind::Othello,
+        GameKind::Uno, GameKind::Chess, GameKind::Spades, GameKind::Minesweeper, GameKind::ConnectFour, GameKind::Othello,
         GameKind::Checkers, GameKind::Gomoku, GameKind::DotsAndBoxes, GameKind::Mancala, GameKind::TicTacToe,
     };
     return order;
@@ -92,6 +93,7 @@ QString GameInfo::name() const
     case GameKind::Mancala: return QCoreApplication::translate("plota::Games", "Mancala");
     case GameKind::Minesweeper: return QCoreApplication::translate("plota::Games", "Minesweeper");
     case GameKind::Spades: return QCoreApplication::translate("plota::Games", "Spades");
+    case GameKind::Uno: return QCoreApplication::translate("plota::Games", "UNO");
     }
     return {};
 }
@@ -109,6 +111,7 @@ QString GameInfo::tagline() const
     case GameKind::Mancala: return QCoreApplication::translate("plota::Games", "Sow seeds, capture and fill your store.");
     case GameKind::Minesweeper: return QCoreApplication::translate("plota::Games", "Clear the minefield with pure logic.");
     case GameKind::Spades: return QCoreApplication::translate("plota::Games", "Bid, team up and take your tricks.");
+    case GameKind::Uno: return QCoreApplication::translate("plota::Games", "Match colours, play action cards and shout UNO!");
     }
     return {};
 }
@@ -183,6 +186,27 @@ QString GameInfo::rules() const
             "point per extra trick (a <b>bag</b>); falling short costs 10 points per bid trick. Nil scores +100 if "
             "made and -100 if not. Every 10 bags cost 100 points. The first team to reach the target score wins; "
             "a team that falls to -200 loses.</p>");
+    case GameKind::Uno:
+        return QCoreApplication::translate("plota::Games",
+            "<p><b>Goal:</b> be the first to get rid of all your cards. Everyone starts with 7 cards; the top card of "
+            "the deck starts the discard pile.</p>"
+            "<p><b>Your turn:</b> play one card that matches the top card by <b>colour</b>, <b>number</b> or "
+            "<b>symbol</b>, or play a Wild card. If you cannot (or do not want to) play, draw one card; if it can be "
+            "played you may play it at once, otherwise your turn ends.</p>"
+            "<p><b>The deck (108 cards):</b> in each colour (red, yellow, green, blue) one 0 and two each of 1-9, "
+            "<b>Skip</b>, <b>Reverse</b> and <b>Draw Two</b>; plus four <b>Wild</b> and four <b>Wild Draw Four</b> "
+            "cards.</p>"
+            "<p><b>Skip:</b> the next player loses their turn. <b>Reverse:</b> play changes direction (with two "
+            "players it works like a Skip). <b>Draw Two:</b> the next player draws two cards and loses their turn. "
+            "<b>Wild:</b> play it on anything and choose the next colour. <b>Wild Draw Four:</b> choose the colour; "
+            "the next player draws four and loses their turn. It may only be played when you hold no card of the "
+            "current colour.</p>"
+            "<p><b>UNO!</b> When you play your second-to-last card, press <b>UNO</b>. If you forget and another "
+            "player catches you before the next player moves, you draw two cards.</p>"
+            "<p><b>Scoring:</b> the player who goes out scores the cards left in everyone else's hand: number cards "
+            "at face value, Skip, Reverse and Draw Two 20 points, Wild cards 50. The first player to reach the target "
+            "score (500 by default) wins; you can also play a single round. Optional <b>stacking</b>: answer a Draw "
+            "Two with a Draw Two (or a Wild Draw Four) and pass the growing penalty on.</p>");
     }
     return {};
 }
@@ -216,6 +240,8 @@ QString GameInfo::sideName(int side) const
     case GameKind::Spades:
         return side == 0 ? QCoreApplication::translate("plota::Games", "North-South")
                          : QCoreApplication::translate("plota::Games", "East-West");
+    case GameKind::Uno:
+        return QCoreApplication::translate("plota::Games", "Player %1").arg(side + 1);
     }
     return {};
 }
@@ -253,6 +279,8 @@ QString describeEndReason(const QString& reason)
         { "abandoned", QT_TRANSLATE_NOOP("plota::Games", "Game abandoned") },
         { "target", QT_TRANSLATE_NOOP("plota::Games", "Target score reached") },
         { "mercy", QT_TRANSLATE_NOOP("plota::Games", "A team fell to -200") },
+        { "out", QT_TRANSLATE_NOOP("plota::Games", "Played the last card") },
+        { "left", QT_TRANSLATE_NOOP("plota::Games", "Left the table") },
     };
     for (const auto& r : kReasons)
         if (reason == QLatin1String(r.key))
@@ -289,6 +317,7 @@ std::unique_ptr<IGame> createGame(GameKind kind)
     case GameKind::Mancala: return std::make_unique<GameAdapter<Mancala>>();
     case GameKind::Minesweeper:
     case GameKind::Spades:
+    case GameKind::Uno:
         break; // not two-player board games: they have their own engines and pages
     }
     return nullptr;

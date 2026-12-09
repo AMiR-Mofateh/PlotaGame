@@ -6,6 +6,10 @@
 #include "games/Minesweeper.h"
 #include "pages/MinesweeperPage.h"
 #include "pages/SpadesPage.h"
+#include "pages/UnoPage.h"
+#include "cards/UnoController.h"
+#include "cards/UnoTable.h"
+#include "games/UnoDirector.h"
 #include "widgets/Effects.h"
 
 #include <QPushButton>
@@ -194,6 +198,66 @@ private slots:
         QCOMPARE(app().musicEnabled(), before);
         // Offscreen there is no sound card: the engine must not have opened anything.
         QCOMPARE(app().sound().backendName(), QStringLiteral("idle"));
+    }
+
+    void unoWithTheMouse()
+    {
+        UnoPage page;
+        page.resize(1300, 860);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        page.startLocal(2, 0, uno::Rules { 0, false });
+        LocalUnoSession* session = page.localSession();
+        QVERIFY(session);
+        session->setPace(0.0);
+        UnoTable* table = page.table();
+        QElapsedTimer timer;
+        timer.start();
+        bool calledUno = false;
+        int clicks = 0;
+        while (session->game().phase() != uno::Phase::GameOver && timer.elapsed() < 60000) {
+            QTest::qWait(10);
+            const uno::PlayerView& v = session->view();
+            if (!v.myTurn())
+                continue;
+            const auto options = v.playable();
+            if (!options.empty()) {
+                if (v.hand.size() == 2) {
+                    page.pressUno();
+                    QVERIFY(page.unoArmed());
+                    calledUno = true;
+                }
+                const int index = options.front();
+                const bool wild = v.hand[size_t(index)].isWild();
+                QTest::mouseClick(table, Qt::LeftButton, {}, table->pointForHandIndex(index).toPoint());
+                ++clicks;
+                if (wild) {
+                    // The colour picker opens: choose red.
+                    QPushButton* red = nullptr;
+                    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+                        for (QPushButton* b : page.findChildren<QPushButton*>())
+                            if (b->isVisible() && b->text() == QStringLiteral("Red"))
+                                red = b;
+                        return red != nullptr;
+                    }()), 3000);
+                    QTest::mouseClick(red, Qt::LeftButton);
+                }
+            } else if (v.phase == uno::Phase::Drawn) {
+                page.keepCard();
+            } else {
+                QTest::mouseClick(table, Qt::LeftButton, {}, table->drawPileRect().center().toPoint());
+                ++clicks;
+            }
+        }
+        QCOMPARE(session->game().phase(), uno::Phase::GameOver);
+        QVERIFY(clicks > 0);
+        QCOMPARE(session->game().totalCards(), uno::kDeckSize);
+        if (calledUno && session->game().gameWinner() == 0)
+            QVERIFY(session->game().handSize(0) == 0);
+        const UserProfile* user = app().currentUser();
+        QTRY_VERIFY(!user->history.isEmpty() && user->history.front().game == QStringLiteral("uno"));
+        QCOMPARE(user->history.front().result, session->game().gameWinner() == 0 ? QStringLiteral("win") : QStringLiteral("loss"));
+        QVERIFY(!user->history.front().rated);
     }
 
     void spadesWithTheMouse()

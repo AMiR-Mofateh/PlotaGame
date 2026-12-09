@@ -5,6 +5,7 @@
 #include "Theme.h"
 #include "games/Minesweeper.h"
 #include "overlays/Dialogs.h"
+#include "widgets/CardThemePicker.h"
 #include "widgets/Controls.h"
 #include "widgets/Effects.h"
 #include "widgets/GameArt.h"
@@ -139,6 +140,9 @@ Overlay* openSpadesSetup(QWidget* host, std::function<void(int level, int target
     if (!target->selectData(app().value(QStringLiteral("spades/target"), 300).toInt()))
         target->setCurrentIndex(1);
     layout->addWidget(captioned(QuickSetup::tr("Play to"), target));
+    auto* cardTheme = new CardThemePicker;
+    layout->addWidget(captioned(QuickSetup::tr("Card style"), cardTheme));
+    QObject::connect(cardTheme, &CardThemePicker::themeChosen, overlay, [](int theme) { app().setCardTheme(theme); });
     auto* note = makeLabel(QuickSetup::tr("You (South) team up with North against West and East. All three computer players use the "
                               "chosen difficulty; results are rated with Elo."),
                            QStringLiteral("muted"));
@@ -155,6 +159,81 @@ Overlay* openSpadesSetup(QWidget* host, std::function<void(int level, int target
         app().setValue(QStringLiteral("spades/target"), score);
         overlay->dismiss(1);
         onStart(lv, score);
+    });
+    overlay->open();
+    return overlay;
+}
+
+Overlay* openUnoSetup(QWidget* host, std::function<void(int opponents, int level, int targetScore, bool stacking)> onStart,
+                      std::function<void()> onOnline)
+{
+    auto* overlay = makeDialog(host, GameKind::Uno);
+    auto* layout = overlay->body();
+    auto* players = new SegmentedControl;
+    for (int n = 2; n <= 8; ++n)
+        players->addOption(QString::number(n), n);
+    if (!players->selectData(app().value(QStringLiteral("uno/players"), 4).toInt()))
+        players->setCurrentIndex(2);
+    layout->addWidget(captioned(QuickSetup::tr("Players (you included)"), players));
+    auto* level = new SegmentedControl;
+    for (int i = 0; i < kAiLevels; ++i)
+        level->addOption(aiLevelName(i), i);
+    level->setCurrentIndex(std::clamp(app().value(QStringLiteral("uno/level"), 1).toInt(), 0, kAiLevels - 1));
+    layout->addWidget(captioned(QuickSetup::tr("Computer players"), level));
+    auto* target = new SegmentedControl;
+    target->addOption(QuickSetup::tr("One round"), 0);
+    for (int score : { 200, 500 })
+        target->addOption(QuickSetup::tr("%1 points").arg(score), score);
+    if (!target->selectData(app().value(QStringLiteral("uno/target"), 500).toInt()))
+        target->setCurrentIndex(2);
+    layout->addWidget(captioned(QuickSetup::tr("Play to"), target));
+
+    auto* row = new QHBoxLayout;
+    auto* texts = new QVBoxLayout;
+    texts->setSpacing(0);
+    texts->addWidget(makeLabel(QuickSetup::tr("Stacking")));
+    auto* detail = makeLabel(QuickSetup::tr("Answer a Draw Two or Wild Draw Four with another one and pass the penalty on"),
+                             QStringLiteral("muted"));
+    detail->setWordWrap(true);
+    texts->addWidget(detail);
+    row->addLayout(texts, 1);
+    auto* stacking = new ToggleSwitch;
+    stacking->setChecked(app().value(QStringLiteral("uno/stacking"), false).toBool());
+    row->addWidget(stacking, 0, Qt::AlignVCenter);
+    layout->addLayout(row);
+    auto* note = makeLabel(QuickSetup::tr("Want to play with friends? Host or join a server under Play online and add computer "
+                                          "players to fill the empty seats."),
+                           QStringLiteral("muted"));
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    layout->addSpacing(6);
+
+    auto* buttons = new QHBoxLayout;
+    auto* online = makeButton(QuickSetup::tr("Play online"), QStringLiteral("ghost"), icons::Icon::Online, true);
+    auto* cancel = makeButton(QuickSetup::tr("Cancel"), QStringLiteral("ghost"));
+    auto* start = makeButton(QuickSetup::tr("Start game"), QStringLiteral("primary"), icons::Icon::Play, true);
+    buttons->addWidget(online);
+    buttons->addStretch();
+    buttons->addWidget(cancel);
+    buttons->addWidget(start);
+    layout->addLayout(buttons);
+    QObject::connect(cancel, &QPushButton::clicked, overlay, [overlay] { overlay->dismiss(0); });
+    QObject::connect(online, &QPushButton::clicked, overlay, [overlay, onOnline] {
+        overlay->dismiss(0);
+        if (onOnline)
+            onOnline();
+    });
+    QObject::connect(start, &QPushButton::clicked, overlay, [overlay, players, level, target, stacking, onStart] {
+        const int n = players->currentData().toInt();
+        const int lv = level->currentData().toInt();
+        const int score = target->currentData().toInt();
+        const bool stack = stacking->isChecked();
+        app().setValue(QStringLiteral("uno/players"), n);
+        app().setValue(QStringLiteral("uno/level"), lv);
+        app().setValue(QStringLiteral("uno/target"), score);
+        app().setValue(QStringLiteral("uno/stacking"), stack);
+        overlay->dismiss(1);
+        onStart(n - 1, lv, score, stack);
     });
     overlay->open();
     return overlay;

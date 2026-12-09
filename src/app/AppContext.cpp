@@ -1,5 +1,7 @@
 #include "AppContext.h"
 
+#include "widgets/CardArt.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QStandardPaths>
@@ -28,6 +30,7 @@ void AppContext::initialize(const QString& dataDirOverride)
     m_sound.setMusicVolume(musicVolume());
     applyMusicMood();
     m_sound.setMusicEnabled(musicEnabled());
+    cardart::setTheme(cardTheme());
 }
 
 void AppContext::signIn(UserProfile* user, bool remember)
@@ -181,6 +184,19 @@ QString AppContext::musicStyleName(int style)
     case int(MusicMood::Ambient): return tr("Ambient");
     default: return tr("Match the game");
     }
+}
+
+int AppContext::cardTheme() const
+{
+    return std::clamp(value(QStringLiteral("cards/theme"), int(cardart::Classic)).toInt(), 0, cardart::kThemeCount - 1);
+}
+
+void AppContext::setCardTheme(int theme)
+{
+    theme = std::clamp(theme, 0, cardart::kThemeCount - 1);
+    setValue(QStringLiteral("cards/theme"), theme);
+    cardart::setTheme(theme);
+    emit settingsChanged();
 }
 
 bool AppContext::showLegalHints() const

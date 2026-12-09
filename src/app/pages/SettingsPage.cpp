@@ -4,6 +4,7 @@
 #include "Icons.h"
 #include "Theme.h"
 #include "overlays/Dialogs.h"
+#include "widgets/CardThemePicker.h"
 #include "widgets/Controls.h"
 #include "widgets/Effects.h"
 
@@ -80,6 +81,8 @@ SettingsPage::SettingsPage(QWidget* parent)
     m_animation->addOption(tr("Fast"), 2);
     m_animation->setFixedWidth(300);
     body->addWidget(settingRow(tr("Animations"), tr("Piece movement, page transitions and effects."), m_animation));
+    m_cardTheme = new CardThemePicker;
+    body->addWidget(settingRow(tr("Playing cards"), tr("The look of the deck in Spades: faces and backs."), m_cardTheme));
 
     layout->addWidget(section(tr("Sound"), body));
     m_sound = new ToggleSwitch;
@@ -163,6 +166,10 @@ SettingsPage::SettingsPage(QWidget* parent)
         app().play(Sfx::Notify);
     });
     connect(test, &QPushButton::clicked, this, [] { app().play(Sfx::Win); });
+    connect(m_cardTheme, &CardThemePicker::themeChosen, this, [](int theme) {
+        app().setCardTheme(theme);
+        app().play(Sfx::Card);
+    });
     connect(m_music, &QAbstractButton::toggled, this, [this](bool on) {
         if (!m_loading)
             app().setMusicEnabled(on);
@@ -210,6 +217,7 @@ void SettingsPage::refresh()
     m_sound->setChecked(app().soundEnabled());
     m_volume->setValue(app().volume());
     m_volume->setEnabled(app().soundEnabled());
+    m_cardTheme->setTheme(app().cardTheme());
     m_music->setChecked(app().musicEnabled());
     m_musicVolume->setValue(app().musicVolume());
     m_musicStyle->selectData(app().musicStyle());

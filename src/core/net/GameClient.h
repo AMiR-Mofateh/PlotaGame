@@ -39,6 +39,13 @@ public:
     void answerDraw(bool accept);
     void requestRematch();
 
+    // UNO tables (2-8 seats, the host adds computer players and starts the game).
+    void createUnoRoom(int seats, int targetScore, bool stacking);
+    void addBot(int level);
+    void removeBot();
+    void beginGame();
+    void unoAction(const QJsonObject& action); // {op: play|draw|pass|uno|catch|next, ...}
+
 signals:
     void connected(const QString& serverName);
     void disconnected(const QString& reason);
@@ -53,6 +60,9 @@ signals:
     void rematchOffered(const QString& from);
     void opponentLeft();
     void serverError(const QString& message);
+    void tableUpdated(const QJsonObject& info);  // UNO waiting room
+    void unoStarted(const QJsonObject& info);
+    void unoUpdate(const QJsonObject& info);    // personal view + what happened
 
 private:
     void onReadyRead();

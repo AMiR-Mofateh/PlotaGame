@@ -64,6 +64,7 @@ SpadesTable::SpadesTable(QWidget* parent)
     setMouseTracking(true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_clock.start();
+    connect(&app(), &AppContext::settingsChanged, this, qOverload<>(&QWidget::update)); // card theme
     m_timer->setTimerType(Qt::PreciseTimer); // steady 60 fps on Windows
     m_timer->setInterval(16);
     connect(m_timer, &QTimer::timeout, this, [this] {

@@ -12,6 +12,12 @@
 #include "pages/MinesweeperPage.h"
 #include "pages/OnlinePage.h"
 #include "pages/SpadesPage.h"
+#include "pages/UnoPage.h"
+#include "cards/UnoController.h"
+#include "cards/UnoTable.h"
+#include "games/Uno.h"
+#include "net/GameClient.h"
+#include "net/GameServer.h"
 #include "widgets/Effects.h"
 
 #include <QApplication>
@@ -165,9 +171,31 @@ void leaveToHome(MainWindow& window)
     window.gamePage()->closeSession();
     window.minesweeperPage()->closeSession();
     window.spadesPage()->closeSession();
+    window.unoPage()->closeSession();
     dismissOverlays(&window);
     window.navigate(MainWindow::Page::Home);
     wait(250);
+}
+
+// Plays our seat at an UNO table: the first legal card (red for wilds), UNO when needed.
+void playUnoTurn(UnoPage* page)
+{
+    UnoController* c = page->controller();
+    if (!c)
+        return;
+    const uno::PlayerView& v = c->view();
+    if (!v.myTurn())
+        return;
+    const auto options = v.playable();
+    if (!options.empty()) {
+        if (v.hand.size() == 2 && !page->unoArmed())
+            page->pressUno();
+        page->playCard(options.front(), uno::Red);
+    } else if (v.phase == uno::Phase::Drawn) {
+        page->keepCard();
+    } else {
+        page->drawCard();
+    }
 }
 
 } // namespace
@@ -263,6 +291,33 @@ int runSmokeTest()
         const SpadesHandSummary& h = s->game().history().front();
         std::printf("ok (hand 1: %d / %d)\n", h.total[0], h.total[1]);
         window.spadesPage()->closeSession();
+        dismissOverlays(&window);
+    }
+    // UNO: a single round against three computer players.
+    {
+        std::printf("  %-10s ", "uno");
+        leaveToHome(window);
+        window.startUno(3, 1, 0, false);
+        UnoPage* page = window.unoPage();
+        auto* session = page->localSession();
+        if (!session)
+            return fail("uno");
+        session->setPace(0.0);
+        QElapsedTimer timer;
+        timer.start();
+        int actions = 0;
+        while (session->game().phase() != uno::Phase::GameOver && timer.elapsed() < 30000) {
+            if (session->view().myTurn()) {
+                playUnoTurn(page);
+                ++actions;
+            }
+            wait(5);
+        }
+        if (session->game().phase() != uno::Phase::GameOver || session->game().totalCards() != uno::kDeckSize)
+            return fail("uno");
+        std::printf("ok (%d turns of ours, %s won)\n", actions, qPrintable(session->seats()[session->game().gameWinner()].name));
+        wait(300);
+        page->closeSession();
         dismissOverlays(&window);
     }
     std::printf("  pages      ");
@@ -456,6 +511,74 @@ int runScreenshots(const QString& outputDir, const QString& language)
             wait(20);
         }
         shot(QStringLiteral("22-spades-summary"), 900);
+        leaveToHome(window);
+    }
+    // UNO: the new-game dialog and a table on our turn.
+    {
+        dismissOverlays(&window);
+        wait(300);
+        window.openSetup(GameKind::Uno);
+        shot(QStringLiteral("25-uno-setup"), 700);
+        dismissOverlays(&window);
+        wait(300);
+        window.startUno(4, 1, 200, false);
+        UnoPage* page = window.unoPage();
+        LocalUnoSession* session = page->localSession();
+        QElapsedTimer timer;
+        timer.start();
+        int ourTurns = 0;
+        while (session && timer.elapsed() < 45000) {
+            const uno::PlayerView& v = session->view();
+            if (v.phase == uno::Phase::RoundOver) {
+                dismissOverlays(&window);
+                session->nextRound();
+            } else if (v.myTurn() && !page->table()->isAnimating()) {
+                if (ourTurns >= 3 && v.playable().size() >= 2 && v.hand.size() >= 5)
+                    break;
+                playUnoTurn(page);
+                ++ourTurns;
+            }
+            wait(40);
+        }
+        shot(QStringLiteral("26-uno"), 700);
+        leaveToHome(window);
+    }
+    // UNO online: a table on a local server, filled up with computer players.
+    {
+        GameServer server;
+        QString serverError;
+        UserProfile* user = app().currentUser();
+        if (user && server.start(0, QStringLiteral("Plota LAN party"), false, &serverError, QHostAddress::LocalHost)) {
+            window.navigate(MainWindow::Page::Online);
+            window.client()->connectToServer(QStringLiteral("127.0.0.1"), server.port(), user->displayName, user->overallRating(),
+                                             user->avatarColor);
+            QElapsedTimer timer;
+            timer.start();
+            while (!window.client()->isConnected() && timer.elapsed() < 5000)
+                wait(30);
+            window.onlinePage()->preselectGame(GameKind::Uno);
+            window.client()->createUnoRoom(5, 200, false);
+            wait(400);
+            for (int k = 0; k < 3; ++k) {
+                window.client()->addBot(k == 0 ? 2 : 1);
+                wait(150);
+            }
+            shot(QStringLiteral("27-uno-lobby"), 700);
+            window.client()->beginGame();
+            timer.restart();
+            while (timer.elapsed() < 30000) {
+                UnoController* c = window.unoPage()->controller();
+                if (window.currentPage() == MainWindow::Page::Uno && c && c->isOnline() && c->isReady() && c->view().myTurn() &&
+                    !window.unoPage()->table()->isAnimating())
+                    break;
+                wait(40);
+            }
+            shot(QStringLiteral("28-uno-online"), 800);
+            window.unoPage()->closeSession();
+            window.client()->disconnectFromServer();
+            wait(200);
+            server.stop();
+        }
         leaveToHome(window);
     }
 

@@ -1,6 +1,7 @@
 // End-to-end tests of the authoritative server and the client protocol over real TCP sockets.
 #include "net/GameClient.h"
 #include "net/GameServer.h"
+#include "games/Uno.h"
 
 #include <QSignalSpy>
 #include <QTcpSocket>
@@ -11,6 +12,65 @@ using namespace plota;
 namespace {
 QString move(int cell) { return QStringLiteral("-1:%1:0").arg(cell); }
 }
+
+// Drives one human seat of an UNO table: reads every update, checks that nothing hidden leaks,
+// and answers with a legal action when it is this player's turn.
+struct UnoSeatDriver {
+    GameClient* client = nullptr;
+    QSignalSpy* updates = nullptr;
+    int read = 0;
+    int actedOn = -1;
+    uno::PlayerView view;
+    bool ready = false;
+
+    bool consume(QString* problem)
+    {
+        while (read < updates->count()) {
+            const QJsonObject m = updates->at(read++).first().toJsonObject();
+            uno::PlayerView v;
+            if (!uno::viewFromJson(m.value(QStringLiteral("view")).toObject(), v)) {
+                *problem = QStringLiteral("invalid view");
+                return false;
+            }
+            if (int(v.hand.size()) != v.handCounts[size_t(v.seat)]) {
+                *problem = QStringLiteral("hand and count disagree");
+                return false;
+            }
+            for (const QJsonValue& ev : m.value(QStringLiteral("ev")).toArray()) {
+                const uno::Event e = uno::eventFromJson(ev.toObject());
+                const int drawer = e.type == uno::Event::Draw ? e.player : e.target;
+                if (!e.drawn.empty() && drawer != v.seat) {
+                    *problem = QStringLiteral("saw another player's drawn cards");
+                    return false;
+                }
+            }
+            view = v;
+            ready = true;
+        }
+        return true;
+    }
+
+    void act()
+    {
+        if (!ready || !view.myTurn() || actedOn == read)
+            return;
+        actedOn = read;
+        const auto options = view.playable();
+        QJsonObject a;
+        if (!options.empty()) {
+            a = QJsonObject { { QStringLiteral("op"), QStringLiteral("play") },
+                              { QStringLiteral("i"), options.front() },
+                              { QStringLiteral("col"), int(uno::Red) },
+                              { QStringLiteral("call"), view.hand.size() == 2 } };
+        } else if (view.phase == uno::Phase::Drawn) {
+            a = QJsonObject { { QStringLiteral("op"), QStringLiteral("pass") } };
+        } else {
+            a = QJsonObject { { QStringLiteral("op"), QStringLiteral("draw") } };
+        }
+        client->unoAction(a);
+    }
+};
+
 
 class NetworkTest : public QObject {
     Q_OBJECT
@@ -121,6 +181,97 @@ private slots:
         QCOMPARE(aliceOver.last().first().toJsonObject().value(QStringLiteral("reason")).toString(), QStringLiteral("disconnect"));
         QTRY_COMPARE(aliceLeft.count(), 1);
         QTRY_COMPARE(server.roomCount(), 0);
+    }
+
+    void unoTableOverTheNetwork()
+    {
+        GameServer server;
+        server.setUnoPace(0.02);
+        QVERIFY(server.start(0, QStringLiteral("UNO server"), false, nullptr, QHostAddress::LocalHost));
+        GameClient alice, bob;
+        QSignalSpy aliceUp(&alice, &GameClient::connected);
+        QSignalSpy bobUp(&bob, &GameClient::connected);
+        alice.connectToServer(QStringLiteral("127.0.0.1"), server.port(), QStringLiteral("Alice"), 1300, QStringLiteral("#22d3ee"));
+        bob.connectToServer(QStringLiteral("127.0.0.1"), server.port(), QStringLiteral("Bob"), 1250, QStringLiteral("#f472b6"));
+        QTRY_COMPARE(aliceUp.count(), 1);
+        QTRY_COMPARE(bobUp.count(), 1);
+
+        // Alice opens a three-seat table for a single round; Bob joins.
+        QSignalSpy aliceTable(&alice, &GameClient::tableUpdated);
+        QSignalSpy bobTable(&bob, &GameClient::tableUpdated);
+        alice.createUnoRoom(3, 0, false);
+        QTRY_VERIFY(aliceTable.count() >= 1);
+        const int room = aliceTable.last().first().toJsonObject().value(QStringLiteral("room")).toInt();
+        QVERIFY(room > 0);
+        bob.joinRoom(room);
+        QTRY_VERIFY(bobTable.count() >= 1);
+        QTRY_COMPARE(aliceTable.last().first().toJsonObject().value(QStringLiteral("seats")).toArray().size(), 2);
+
+        // Only the host may add computer players or start.
+        bob.addBot(1);
+        bob.beginGame();
+        QTest::qWait(200);
+        QCOMPARE(aliceTable.last().first().toJsonObject().value(QStringLiteral("seats")).toArray().size(), 2);
+        alice.addBot(2);
+        QTRY_COMPARE(bobTable.last().first().toJsonObject().value(QStringLiteral("seats")).toArray().size(), 3);
+        QVERIFY(bobTable.last().first().toJsonObject().value(QStringLiteral("seats")).toArray().at(2).toObject().value(QStringLiteral("bot")).toBool());
+
+        QSignalSpy aliceStart(&alice, &GameClient::unoStarted);
+        QSignalSpy bobStart(&bob, &GameClient::unoStarted);
+        QSignalSpy aliceState(&alice, &GameClient::unoUpdate);
+        QSignalSpy bobState(&bob, &GameClient::unoUpdate);
+        alice.beginGame();
+        QTRY_COMPARE(aliceStart.count(), 1);
+        QTRY_COMPARE(bobStart.count(), 1);
+        QCOMPARE(aliceStart.first().first().toJsonObject().value(QStringLiteral("seat")).toInt(), 0);
+        QCOMPARE(bobStart.first().first().toJsonObject().value(QStringLiteral("seat")).toInt(), 1);
+
+        UnoSeatDriver a;
+        a.client = &alice;
+        a.updates = &aliceState;
+        UnoSeatDriver b;
+        b.client = &bob;
+        b.updates = &bobState;
+        QElapsedTimer timer;
+        timer.start();
+        QString problem;
+        while (timer.elapsed() < 60000) {
+            QTest::qWait(5);
+            QVERIFY2(a.consume(&problem), qPrintable(problem));
+            QVERIFY2(b.consume(&problem), qPrintable(problem));
+            if (a.ready && a.view.phase == uno::Phase::GameOver && b.ready && b.view.phase == uno::Phase::GameOver)
+                break;
+            a.act();
+            b.act();
+        }
+        qInfo("first game finished after %lld ms", timer.elapsed());
+        QCOMPARE(a.view.phase, uno::Phase::GameOver);
+        QCOMPARE(a.view.gameWinner, b.view.gameWinner);
+        QCOMPARE(a.view.scores, b.view.scores);
+
+        // The table returns to the waiting room; a second game, and Bob leaves half way:
+        // a computer player takes his seat and the game still finishes.
+        QTRY_COMPARE_WITH_TIMEOUT(aliceTable.last().first().toJsonObject().value(QStringLiteral("state")).toString(), QStringLiteral("waiting"), 5000);
+        const int startsBefore = aliceStart.count();
+        UnoSeatDriver again;
+        again.client = &alice;
+        again.updates = &aliceState;
+        again.read = int(aliceState.count()); // only the new game's updates
+        alice.beginGame();
+        QTRY_COMPARE(aliceStart.count(), startsBefore + 1);
+        QTest::qWait(100);
+        bob.leaveRoom();
+        QTRY_VERIFY(aliceTable.last().first().toJsonObject().value(QStringLiteral("seats")).toArray().at(1).toObject().value(QStringLiteral("bot")).toBool());
+        timer.restart();
+        while (timer.elapsed() < 60000) {
+            QTest::qWait(5);
+            QVERIFY2(again.consume(&problem), qPrintable(problem));
+            if (again.ready && again.view.phase == uno::Phase::GameOver)
+                break;
+            again.act();
+        }
+        qInfo("second game finished after %lld ms", timer.elapsed());
+        QCOMPARE(again.view.phase, uno::Phase::GameOver);
     }
 
     void timeoutIsEnforcedByServer()

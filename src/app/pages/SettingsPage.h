@@ -7,6 +7,7 @@ class QSlider;
 
 namespace plota {
 
+class CardThemePicker;
 class SegmentedControl;
 class ToggleSwitch;
 
@@ -23,6 +24,7 @@ signals:
 private:
     SegmentedControl* m_language = nullptr;
     SegmentedControl* m_animation = nullptr;
+    CardThemePicker* m_cardTheme = nullptr;
     ToggleSwitch* m_sound = nullptr;
     QSlider* m_volume = nullptr;
     ToggleSwitch* m_music = nullptr;

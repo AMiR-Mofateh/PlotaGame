@@ -14,6 +14,8 @@ qt_add_library(plota_ui STATIC
     audio/SfxBank.h audio/SfxBank.cpp
     cards/SpadesSession.h cards/SpadesSession.cpp
     cards/SpadesTable.h cards/SpadesTable.cpp
+    cards/UnoController.h cards/UnoController.cpp
+    cards/UnoTable.h cards/UnoTable.cpp
     game/GameSession.h game/GameSession.cpp
     game/MinesweeperView.h game/MinesweeperView.cpp
     game/BoardView.h game/BoardView.cpp
@@ -38,10 +40,13 @@ qt_add_library(plota_ui STATIC
     pages/ProfilePage.h pages/ProfilePage.cpp
     pages/SettingsPage.h pages/SettingsPage.cpp
     pages/SpadesPage.h pages/SpadesPage.cpp
+    pages/UnoPage.h pages/UnoPage.cpp
     widgets/CardArt.h widgets/CardArt.cpp
+    widgets/CardThemePicker.h widgets/CardThemePicker.cpp
     widgets/Controls.h widgets/Controls.cpp
     widgets/Effects.h widgets/Effects.cpp
     widgets/GameArt.h widgets/GameArt.cpp
+    widgets/UnoArt.h widgets/UnoArt.cpp
 )
 target_include_directories(plota_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(plota_ui PUBLIC plota_core Qt6::Widgets Qt6::Gui Qt6::Network)

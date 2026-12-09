@@ -131,7 +131,14 @@ void GameClient::handle(const QJsonObject& m)
     } else if (type == QLatin1String("room")) {
         emit roomWaiting(m);
     } else if (type == QLatin1String("start")) {
-        emit gameStarted(m);
+        if (m.value(key("game")).toString() == QLatin1String("uno"))
+            emit unoStarted(m);
+        else
+            emit gameStarted(m);
+    } else if (type == QLatin1String("table")) {
+        emit tableUpdated(m);
+    } else if (type == QLatin1String("uno")) {
+        emit unoUpdate(m);
     } else if (type == QLatin1String("moved")) {
         emit moveReceived(m.value(key("m")).toString(), m.value(key("ply")).toInt(), clockAt(m, 0), clockAt(m, 1));
     } else if (type == QLatin1String("over")) {
@@ -162,6 +169,39 @@ void GameClient::createRoom(const QString& gameId, qint64 baseMs, qint64 incMs, 
         { key("inc"), double(incMs) },
         { key("side"), side },
     });
+}
+
+void GameClient::createUnoRoom(int seats, int targetScore, bool stacking)
+{
+    send(QJsonObject {
+        { key("t"), QStringLiteral("create") },
+        { key("game"), QStringLiteral("uno") },
+        { key("seats"), seats },
+        { key("target"), targetScore },
+        { key("stack"), stacking },
+    });
+}
+
+void GameClient::addBot(int level)
+{
+    send(QJsonObject { { key("t"), QStringLiteral("bot") }, { key("op"), QStringLiteral("add") }, { key("level"), level } });
+}
+
+void GameClient::removeBot()
+{
+    send(QJsonObject { { key("t"), QStringLiteral("bot") }, { key("op"), QStringLiteral("remove") } });
+}
+
+void GameClient::beginGame()
+{
+    send(QJsonObject { { key("t"), QStringLiteral("begin") } });
+}
+
+void GameClient::unoAction(const QJsonObject& action)
+{
+    QJsonObject m = action;
+    m.insert(key("t"), QStringLiteral("uno"));
+    send(m);
 }
 
 void GameClient::joinRoom(int roomId)

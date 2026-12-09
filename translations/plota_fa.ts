@@ -198,6 +198,25 @@ reimagined.</source>
     </message>
 </context>
 <context>
+    <name>plota::CardArt</name>
+    <message>
+        <source>Royal</source>
+        <translation>سلطنتی</translation>
+    </message>
+    <message>
+        <source>Midnight</source>
+        <translation>نیمه‌شب</translation>
+    </message>
+    <message>
+        <source>Four colour</source>
+        <translation>چهاررنگ</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>کلاسیک</translation>
+    </message>
+</context>
+<context>
     <name>plota::Controls</name>
     <message>
         <source>Music on/off (M)</source>
@@ -264,6 +283,10 @@ reimagined.</source>
     <message>
         <source>4 players</source>
         <translation>۴ بازیکن</translation>
+    </message>
+    <message>
+        <source>2-8 players</source>
+        <translation>۲ تا ۸ بازیکن</translation>
     </message>
 </context>
 <context>
@@ -967,6 +990,30 @@ reimagined.</source>
         <source>A team fell to -200</source>
         <translation>امتیاز یک تیم به ۲۰۰- رسید</translation>
     </message>
+    <message>
+        <source>UNO</source>
+        <translation>اونو (UNO)</translation>
+    </message>
+    <message>
+        <source>Match colours, play action cards and shout UNO!</source>
+        <translation>رنگ‌ها را جور کن، کارت‌های اکشن بازی کن و فریاد بزن UNO!</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Goal:&lt;/b&gt; be the first to get rid of all your cards. Everyone starts with 7 cards; the top card of the deck starts the discard pile.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Your turn:&lt;/b&gt; play one card that matches the top card by &lt;b&gt;colour&lt;/b&gt;, &lt;b&gt;number&lt;/b&gt; or &lt;b&gt;symbol&lt;/b&gt;, or play a Wild card. If you cannot (or do not want to) play, draw one card; if it can be played you may play it at once, otherwise your turn ends.&lt;/p&gt;&lt;p&gt;&lt;b&gt;The deck (108 cards):&lt;/b&gt; in each colour (red, yellow, green, blue) one 0 and two each of 1-9, &lt;b&gt;Skip&lt;/b&gt;, &lt;b&gt;Reverse&lt;/b&gt; and &lt;b&gt;Draw Two&lt;/b&gt;; plus four &lt;b&gt;Wild&lt;/b&gt; and four &lt;b&gt;Wild Draw Four&lt;/b&gt; cards.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Skip:&lt;/b&gt; the next player loses their turn. &lt;b&gt;Reverse:&lt;/b&gt; play changes direction (with two players it works like a Skip). &lt;b&gt;Draw Two:&lt;/b&gt; the next player draws two cards and loses their turn. &lt;b&gt;Wild:&lt;/b&gt; play it on anything and choose the next colour. &lt;b&gt;Wild Draw Four:&lt;/b&gt; choose the colour; the next player draws four and loses their turn. It may only be played when you hold no card of the current colour.&lt;/p&gt;&lt;p&gt;&lt;b&gt;UNO!&lt;/b&gt; When you play your second-to-last card, press &lt;b&gt;UNO&lt;/b&gt;. If you forget and another player catches you before the next player moves, you draw two cards.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Scoring:&lt;/b&gt; the player who goes out scores the cards left in everyone else&apos;s hand: number cards at face value, Skip, Reverse and Draw Two 20 points, Wild cards 50. The first player to reach the target score (500 by default) wins; you can also play a single round. Optional &lt;b&gt;stacking&lt;/b&gt;: answer a Draw Two with a Draw Two (or a Wild Draw Four) and pass the growing penalty on.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;هدف:&lt;/b&gt; اولین کسی باش که همه‌ی کارت‌هایش را تمام می‌کند. هر بازیکن با ۷ کارت شروع می‌کند و کارت روی دسته، اولین کارت زمین می‌شود.&lt;/p&gt;&lt;p&gt;&lt;b&gt;نوبت تو:&lt;/b&gt; کارتی بازی کن که از نظر &lt;b&gt;رنگ&lt;/b&gt;، &lt;b&gt;عدد&lt;/b&gt; یا &lt;b&gt;نماد&lt;/b&gt; با کارت روی زمین جور باشد، یا یک کارت وایلد بازی کن. اگر نتوانی (یا نخواهی) کارت بازی کنی، یک کارت بکش؛ اگر قابل بازی بود می‌توانی همان لحظه بازی‌اش کنی، وگرنه نوبتت تمام می‌شود.&lt;/p&gt;&lt;p&gt;&lt;b&gt;دسته کارت (۱۰۸ کارت):&lt;/b&gt; در هر رنگ (قرمز، زرد، سبز، آبی) یک کارت ۰ و از ۱ تا ۹ و کارت‌های &lt;b&gt;رد نوبت&lt;/b&gt;، &lt;b&gt;برعکس&lt;/b&gt; و &lt;b&gt;دوتا بکش&lt;/b&gt; هر کدام دو عدد؛ به‌اضافه‌ی چهار کارت &lt;b&gt;وایلد&lt;/b&gt; و چهار کارت &lt;b&gt;وایلد چهارتا بکش&lt;/b&gt;.&lt;/p&gt;&lt;p&gt;&lt;b&gt;رد نوبت:&lt;/b&gt; نفر بعدی نوبتش را از دست می‌دهد. &lt;b&gt;برعکس:&lt;/b&gt; جهت بازی عوض می‌شود (در بازی دونفره مثل رد نوبت عمل می‌کند). &lt;b&gt;دوتا بکش:&lt;/b&gt; نفر بعدی دو کارت می‌کشد و نوبتش می‌سوزد. &lt;b&gt;وایلد:&lt;/b&gt; روی هر کارتی بازی می‌شود و رنگ بعدی را تو انتخاب می‌کنی. &lt;b&gt;وایلد چهارتا بکش:&lt;/b&gt; رنگ را انتخاب کن؛ نفر بعدی چهار کارت می‌کشد و نوبتش می‌سوزد. فقط وقتی مجاز است که هیچ کارتی از رنگ فعلی نداشته باشی.&lt;/p&gt;&lt;p&gt;&lt;b&gt;UNO!&lt;/b&gt; وقتی یکی مانده به آخرین کارتت را بازی می‌کنی، دکمه‌ی &lt;b&gt;UNO&lt;/b&gt; را بزن. اگر یادت برود و یکی از بازیکن‌ها قبل از حرکت نفر بعدی مچت را بگیرد، دو کارت جریمه می‌کشی.&lt;/p&gt;&lt;p&gt;&lt;b&gt;امتیازها:&lt;/b&gt; کسی که کارت‌هایش تمام شود، امتیاز کارت‌های باقی‌مانده در دست بقیه را می‌گیرد: کارت‌های عددی به اندازه‌ی عددشان، رد نوبت و برعکس و دوتا بکش ۲۰ امتیاز، کارت‌های وایلد ۵۰ امتیاز. اولین کسی که به امتیاز هدف (پیش‌فرض ۵۰۰) برسد برنده است؛ می‌توانی فقط یک دست هم بازی کنی. قانون اختیاری &lt;b&gt;روی هم گذاشتن&lt;/b&gt;: جواب دوتا بکش را با یک دوتا بکش (یا وایلد چهارتا بکش) بده و جریمه‌ی بزرگ‌تر را به نفر بعدی پاس بده.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Player %1</source>
+        <translation>بازیکن %1</translation>
+    </message>
+    <message>
+        <source>Played the last card</source>
+        <translation>آخرین کارت را بازی کرد</translation>
+    </message>
+    <message>
+        <source>Left the table</source>
+        <translation>میز را ترک کرد</translation>
+    </message>
 </context>
 <context>
     <name>plota::HomePage</name>
@@ -1562,6 +1609,102 @@ Friends can join at: %4</source>
         <source>Connected to %1:%2 as %3  -  %4 player(s) online</source>
         <translation>متصل به %1:%2 با نام %3  -  %4 بازیکن آنلاین</translation>
     </message>
+    <message>
+        <source>%1 seats</source>
+        <translation>%1 صندلی</translation>
+    </message>
+    <message>
+        <source>One round</source>
+        <translation>یک دست</translation>
+    </message>
+    <message>
+        <source>200 points</source>
+        <translation>۲۰۰ امتیاز</translation>
+    </message>
+    <message>
+        <source>500 points</source>
+        <translation>۵۰۰ امتیاز</translation>
+    </message>
+    <message>
+        <source>Stacking: answer +2 / +4 with another one</source>
+        <translation>روی هم گذاشتن: جواب ‎+2 / +4‎ را با یکی دیگر بده</translation>
+    </message>
+    <message>
+        <source>Stacking</source>
+        <translation>روی هم گذاشتن</translation>
+    </message>
+    <message>
+        <source>Add computer</source>
+        <translation>افزودن کامپیوتر</translation>
+    </message>
+    <message>
+        <source>Remove a computer player</source>
+        <translation>حذف یک بازیکن کامپیوتری</translation>
+    </message>
+    <message>
+        <source>Leave table</source>
+        <translation>ترک میز</translation>
+    </message>
+    <message>
+        <source>Start game</source>
+        <translation>شروع بازی</translation>
+    </message>
+    <message>
+        <source>Create table</source>
+        <translation>ساخت میز</translation>
+    </message>
+    <message>
+        <source>UNO table #%1  -  %2 / %3 players</source>
+        <translation>میز UNO شماره‌ی %1  -  %2 / %3 بازیکن</translation>
+    </message>
+    <message>
+        <source>computer (%1)</source>
+        <translation>کامپیوتر (%1)</translation>
+    </message>
+    <message>
+        <source>host</source>
+        <translation>میزبان</translation>
+    </message>
+    <message>
+        <source>you</source>
+        <translation>تو</translation>
+    </message>
+    <message>
+        <source>Free seat</source>
+        <translation>صندلی خالی</translation>
+    </message>
+    <message>
+        <source>to %1 points</source>
+        <translation>تا %1 امتیاز</translation>
+    </message>
+    <message>
+        <source>one round</source>
+        <translation>یک دست</translation>
+    </message>
+    <message>
+        <source>stacking on</source>
+        <translation>با روی هم گذاشتن</translation>
+    </message>
+    <message>
+        <source>no stacking</source>
+        <translation>بدون روی هم گذاشتن</translation>
+    </message>
+    <message>
+        <source>Playing %1, %2. Invite friends to join this table, fill empty seats with computer players, then start the game.</source>
+        <translation>بازی %1، %2. دوستانت را به این میز دعوت کن، صندلی‌های خالی را با بازیکن کامپیوتری پر کن و بعد بازی را شروع کن.</translation>
+    </message>
+    <message>
+        <source>Playing %1, %2. Waiting for the host to start the game...</source>
+        <translation>بازی %1، %2. منتظر شروع بازی توسط میزبان...</translation>
+    </message>
+    <message>
+        <source>by %1  -  %2 / %3 players</source>
+        <translation>از %1  -  %2 / %3 بازیکن</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation>پر</translation>
+    </message>
 </context>
 <context>
     <name>plota::ProfilePage</name>
@@ -1796,6 +1939,38 @@ Friends can join at: %4</source>
         <source>You (South) team up with North against West and East. All three computer players use the chosen difficulty; results are rated with Elo.</source>
         <translation>تو (جنوب) با یارت (شمال) در برابر غرب و شرق بازی می‌کنی. هر سه بازیکن کامپیوتری با سختی انتخاب‌شده بازی می‌کنند و نتیجه با سیستم Elo امتیازدهی می‌شود.</translation>
     </message>
+    <message>
+        <source>Card style</source>
+        <translation>طرح کارت‌ها</translation>
+    </message>
+    <message>
+        <source>Players (you included)</source>
+        <translation>تعداد بازیکن‌ها (با خودت)</translation>
+    </message>
+    <message>
+        <source>Computer players</source>
+        <translation>بازیکن‌های کامپیوتری</translation>
+    </message>
+    <message>
+        <source>One round</source>
+        <translation>یک دست</translation>
+    </message>
+    <message>
+        <source>Stacking</source>
+        <translation>روی هم گذاشتن</translation>
+    </message>
+    <message>
+        <source>Answer a Draw Two or Wild Draw Four with another one and pass the penalty on</source>
+        <translation>جواب دوتا بکش یا وایلد چهارتا بکش را با یکی دیگر بده و جریمه را به نفر بعدی پاس بده</translation>
+    </message>
+    <message>
+        <source>Want to play with friends? Host or join a server under Play online and add computer players to fill the empty seats.</source>
+        <translation>می‌خواهی با دوستانت بازی کنی؟ از بخش بازی آنلاین یک سرور راه بینداز یا به سرور دوستت وصل شو و صندلی‌های خالی را با بازیکن کامپیوتری پر کن.</translation>
+    </message>
+    <message>
+        <source>Play online</source>
+        <translation>بازی آنلاین</translation>
+    </message>
 </context>
 <context>
     <name>plota::SettingsPage</name>
@@ -1950,6 +2125,14 @@ Friends can join at: %4</source>
     <message>
         <source>Follow the game you are playing, or keep one style everywhere.</source>
         <translation>سبک را با بازی‌ای که انجام می‌دهی هماهنگ کن یا یک سبک را همه‌جا نگه دار.</translation>
+    </message>
+    <message>
+        <source>Playing cards</source>
+        <translation>کارت‌های بازی</translation>
+    </message>
+    <message>
+        <source>The look of the deck in Spades: faces and backs.</source>
+        <translation>ظاهر دسته کارت در اسپیدز: روی کارت‌ها و پشت آن‌ها.</translation>
     </message>
 </context>
 <context>
@@ -2263,6 +2446,440 @@ Friends can join at: %4</source>
     </message>
 </context>
 <context>
+    <name>plota::UnoPage</name>
+    <message>
+        <source>1 card</source>
+        <translation>۱ کارت</translation>
+    </message>
+    <message>
+        <source>%1 cards</source>
+        <translation>%1 کارت</translation>
+    </message>
+    <message>
+        <source>to %1 points</source>
+        <translation>تا %1 امتیاز</translation>
+    </message>
+    <message>
+        <source>one round</source>
+        <translation>یک دست</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>بازگشت</translation>
+    </message>
+    <message>
+        <source>Hint (H)</source>
+        <translation>راهنمایی (H)</translation>
+    </message>
+    <message>
+        <source>Sound on/off</source>
+        <translation>روشن/خاموش کردن صدا</translation>
+    </message>
+    <message>
+        <source>How to play</source>
+        <translation>آموزش بازی</translation>
+    </message>
+    <message>
+        <source>Draw a card (D)</source>
+        <translation>کشیدن کارت (D)</translation>
+    </message>
+    <message>
+        <source>Keep it (K)</source>
+        <translation>نگهش دار (K)</translation>
+    </message>
+    <message>
+        <source>Press before playing your second-to-last card (U)</source>
+        <translation>قبل از بازی کردن یکی‌مانده‌به‌آخرین کارتت بزن (U)</translation>
+    </message>
+    <message>
+        <source>Scoreboard</source>
+        <translation>جدول امتیاز</translation>
+    </message>
+    <message>
+        <source>Table log</source>
+        <translation>گزارش میز</translation>
+    </message>
+    <message>
+        <source>Message the table</source>
+        <translation>پیام به میز</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>ارسال</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>شما</translation>
+    </message>
+    <message>
+        <source>%1 players · %2 · %3</source>
+        <translation>%1 بازیکن · %2 · %3</translation>
+    </message>
+    <message>
+        <source>Table chat</source>
+        <translation>گفتگوی میز</translation>
+    </message>
+    <message>
+        <source>Online · %1 players · %2</source>
+        <translation>آنلاین · %1 بازیکن · %2</translation>
+    </message>
+    <message>
+        <source>The game has started. Good luck!</source>
+        <translation>بازی شروع شد. موفق باشی!</translation>
+    </message>
+    <message>
+        <source>Leave the table?</source>
+        <translation>میز را ترک می‌کنی؟</translation>
+    </message>
+    <message>
+        <source>A computer player takes over your seat, and the game counts as a loss.</source>
+        <translation>یک بازیکن کامپیوتری جای تو را می‌گیرد و بازی باخت حساب می‌شود.</translation>
+    </message>
+    <message>
+        <source>An unfinished game counts as a loss.</source>
+        <translation>بازی نیمه‌تمام باخت حساب می‌شود.</translation>
+    </message>
+    <message>
+        <source>Leave</source>
+        <translation>ترک بازی</translation>
+    </message>
+    <message>
+        <source>Round %1 - %2 deals</source>
+        <translation>دست %1 - %2 کارت پخش می‌کند</translation>
+    </message>
+    <message>
+        <source>The first card is %1</source>
+        <translation>اولین کارت: %1</translation>
+    </message>
+    <message>
+        <source>You play %1</source>
+        <translation>%1 بازی کردی</translation>
+    </message>
+    <message>
+        <source>%1 plays %2</source>
+        <translation>%1، %2 بازی کرد</translation>
+    </message>
+    <message>
+        <source>You cannot draw: the deck is empty</source>
+        <translation>نمی‌توانی کارت بکشی: دسته خالی است</translation>
+    </message>
+    <message>
+        <source>%1 cannot draw: the deck is empty</source>
+        <translation>%1 نمی‌تواند کارت بکشد: دسته خالی است</translation>
+    </message>
+    <message>
+        <source>You draw %1</source>
+        <translation>%1 کشیدی</translation>
+    </message>
+    <message>
+        <source>%1 draws a card</source>
+        <translation>%1 یک کارت کشید</translation>
+    </message>
+    <message>
+        <source>You draw %1 cards</source>
+        <translation>%1 کارت کشیدی</translation>
+    </message>
+    <message>
+        <source>%1 draws %2 cards</source>
+        <translation>%1، %2 کارت کشید</translation>
+    </message>
+    <message>
+        <source>You are skipped</source>
+        <translation>نوبتت رد شد</translation>
+    </message>
+    <message>
+        <source>%1 is skipped</source>
+        <translation>نوبت %1 رد شد</translation>
+    </message>
+    <message>
+        <source>Play changes direction</source>
+        <translation>جهت بازی عوض شد</translation>
+    </message>
+    <message>
+        <source>You call UNO!</source>
+        <translation>گفتی UNO!</translation>
+    </message>
+    <message>
+        <source>%1 calls UNO!</source>
+        <translation>%1 گفت UNO!</translation>
+    </message>
+    <message>
+        <source>%1 caught you without UNO: +%2</source>
+        <translation>%1 مچت را گرفت که UNO نگفتی: ‎+%2</translation>
+    </message>
+    <message>
+        <source>%1 caught %2 without UNO: +%3</source>
+        <translation>%1 مچ %2 را گرفت که UNO نگفته بود: ‎+%3</translation>
+    </message>
+    <message>
+        <source>You keep the card</source>
+        <translation>کارت را نگه داشتی</translation>
+    </message>
+    <message>
+        <source>%1 keeps the card</source>
+        <translation>%1 کارت را نگه داشت</translation>
+    </message>
+    <message>
+        <source>The discard pile is shuffled into a new deck</source>
+        <translation>کارت‌های زمین بُر خوردند و دسته‌ی جدید شدند</translation>
+    </message>
+    <message>
+        <source>Nobody can play or draw: the round ends</source>
+        <translation>هیچ‌کس نمی‌تواند بازی کند یا کارت بکشد: دست تمام شد</translation>
+    </message>
+    <message>
+        <source>You win the round: +%1 points</source>
+        <translation>این دست را بردی: ‎+%1 امتیاز</translation>
+    </message>
+    <message>
+        <source>%1 wins the round: +%2 points</source>
+        <translation>%1 این دست را برد: ‎+%2 امتیاز</translation>
+    </message>
+    <message>
+        <source>You win the game!</source>
+        <translation>بازی را بردی!</translation>
+    </message>
+    <message>
+        <source>%1 wins the game</source>
+        <translation>%1 بازی را برد</translation>
+    </message>
+    <message>
+        <source>Waiting for the server...</source>
+        <translation>در انتظار سرور...</translation>
+    </message>
+    <message>
+        <source>You won the game!</source>
+        <translation>بازی را بردی!</translation>
+    </message>
+    <message>
+        <source>%1 won the game</source>
+        <translation>%1 بازی را برد</translation>
+    </message>
+    <message>
+        <source>Round over</source>
+        <translation>پایان دست</translation>
+    </message>
+    <message>
+        <source>Stack a draw card, or take %1 cards</source>
+        <translation>یک کارت جریمه روی آن بگذار، یا %1 کارت بکش</translation>
+    </message>
+    <message>
+        <source>You may play the card you drew, or keep it</source>
+        <translation>می‌توانی کارتی را که کشیدی بازی کنی، یا نگهش داری</translation>
+    </message>
+    <message>
+        <source>Your turn - play any card</source>
+        <translation>نوبت توست - هر کارتی را بازی کن</translation>
+    </message>
+    <message>
+        <source>Your turn - play %1 or a wild card</source>
+        <translation>نوبت توست - %1 یا یک کارت وایلد بازی کن</translation>
+    </message>
+    <message>
+        <source>Your turn - match %1 or %2</source>
+        <translation>نوبت توست - با %1 یا %2 جور کن</translation>
+    </message>
+    <message>
+        <source>%1&apos;s turn</source>
+        <translation>نوبت %1</translation>
+    </message>
+    <message>
+        <source>Take %1 cards (D)</source>
+        <translation>%1 کارت بکش (D)</translation>
+    </message>
+    <message>
+        <source>A Wild Draw Four is only allowed when you have no %1 card.</source>
+        <translation>وایلد چهارتا بکش فقط وقتی مجاز است که هیچ کارت %1 نداشته باشی.</translation>
+    </message>
+    <message>
+        <source>Only the card you just drew can be played now.</source>
+        <translation>الان فقط کارتی را که همین حالا کشیدی می‌توانی بازی کنی.</translation>
+    </message>
+    <message>
+        <source>Choose the next colour</source>
+        <translation>رنگ بعدی را انتخاب کن</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>انصراف</translation>
+    </message>
+    <message>
+        <source>UNO! Now play your card.</source>
+        <translation>UNO! حالا کارتت را بازی کن.</translation>
+    </message>
+    <message>
+        <source>Try %1.</source>
+        <translation>%1 را امتحان کن.</translation>
+    </message>
+    <message>
+        <source>Don&apos;t forget to press UNO first!</source>
+        <translation>یادت نرود اول UNO را بزنی!</translation>
+    </message>
+    <message>
+        <source>Keep the card you drew.</source>
+        <translation>کارتی را که کشیدی نگه دار.</translation>
+    </message>
+    <message>
+        <source>You cannot answer this penalty - take the cards.</source>
+        <translation>نمی‌توانی جواب این جریمه را بدهی - کارت‌ها را بکش.</translation>
+    </message>
+    <message>
+        <source>No card fits - draw one.</source>
+        <translation>هیچ کارتی جور نیست - یکی بکش.</translation>
+    </message>
+    <message>
+        <source>Round %1</source>
+        <translation>دست %1</translation>
+    </message>
+    <message>
+        <source>You went out!</source>
+        <translation>کارت‌هایت تمام شد!</translation>
+    </message>
+    <message>
+        <source>%1 went out</source>
+        <translation>کارت‌های %1 تمام شد</translation>
+    </message>
+    <message>
+        <source>+%1 points from the cards left in the other hands</source>
+        <translation>‎+%1 امتیاز از کارت‌های باقی‌مانده در دست بقیه</translation>
+    </message>
+    <message>
+        <source>Player</source>
+        <translation>بازیکن</translation>
+    </message>
+    <message>
+        <source>Cards left</source>
+        <translation>کارت‌های باقی‌مانده</translation>
+    </message>
+    <message>
+        <source>Total</source>
+        <translation>مجموع</translation>
+    </message>
+    <message>
+        <source>First to %1 points wins.</source>
+        <translation>اولین کسی که به %1 امتیاز برسد برنده است.</translation>
+    </message>
+    <message>
+        <source>The next round starts in a few seconds...</source>
+        <translation>دست بعدی تا چند ثانیه‌ی دیگر شروع می‌شود...</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>باشه</translation>
+    </message>
+    <message>
+        <source>Next round</source>
+        <translation>دست بعدی</translation>
+    </message>
+    <message>
+        <source>You win!</source>
+        <translation>بردی!</translation>
+    </message>
+    <message>
+        <source>%1 wins</source>
+        <translation>%1 برد</translation>
+    </message>
+    <message>
+        <source>First to %1 points after %2 rounds</source>
+        <translation>رسیدن به %1 امتیاز بعد از %2 دست</translation>
+    </message>
+    <message>
+        <source>Single round</source>
+        <translation>یک دست</translation>
+    </message>
+    <message>
+        <source>Your score</source>
+        <translation>امتیاز تو</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>رتبه</translation>
+    </message>
+    <message>
+        <source>Rounds</source>
+        <translation>دست‌ها</translation>
+    </message>
+    <message>
+        <source>Back to the table</source>
+        <translation>بازگشت به میز</translation>
+    </message>
+    <message>
+        <source>Play again</source>
+        <translation>دوباره بازی کن</translation>
+    </message>
+    <message>
+        <source>Leave the table</source>
+        <translation>ترک میز</translation>
+    </message>
+    <message>
+        <source>Back to games</source>
+        <translation>بازگشت به بازی‌ها</translation>
+    </message>
+    <message>
+        <source>%1 other players online</source>
+        <translation>%1 بازیکن آنلاین دیگر</translation>
+    </message>
+    <message>
+        <source>%1 computer players (%2)</source>
+        <translation>%1 بازیکن کامپیوتری (%2)</translation>
+    </message>
+</context>
+<context>
+    <name>plota::UnoTable</name>
+    <message>
+        <source>Caught! +%1</source>
+        <translation>گیر افتاد! ‎+%1</translation>
+    </message>
+    <message>
+        <source>Skipped</source>
+        <translation>رد نوبت</translation>
+    </message>
+    <message>
+        <source>Reverse</source>
+        <translation>برعکس</translation>
+    </message>
+    <message>
+        <source>Reshuffled</source>
+        <translation>بُر خورد</translation>
+    </message>
+    <message>
+        <source>+%1 points</source>
+        <translation>‎+%1 امتیاز</translation>
+    </message>
+    <message>
+        <source>Blocked!</source>
+        <translation>بازی قفل شد!</translation>
+    </message>
+    <message>
+        <source>Take %1</source>
+        <translation>%1 بکش</translation>
+    </message>
+    <message>
+        <source>Draw</source>
+        <translation>بکش</translation>
+    </message>
+    <message>
+        <source>1 card</source>
+        <translation>۱ کارت</translation>
+    </message>
+    <message>
+        <source>%1 cards</source>
+        <translation>%1 کارت</translation>
+    </message>
+    <message>
+        <source>%1 pts</source>
+        <translation>%1 امتیاز</translation>
+    </message>
+    <message>
+        <source>Shuffling the deck...</source>
+        <translation>در حال بُر زدن کارت‌ها...</translation>
+    </message>
+    <message>
+        <source>Catch!</source>
+        <translation>مچش را بگیر!</translation>
+    </message>
+</context>
+<context>
     <name>plota::UserStore</name>
     <message>
         <source>Usernames must be 3-20 characters: letters, digits, &apos;_&apos; or &apos;.&apos;, starting with a letter.</source>
@@ -2295,6 +2912,89 @@ Friends can join at: %4</source>
     <message>
         <source>Your current password is incorrect.</source>
         <translation>رمز عبور فعلی اشتباه است.</translation>
+    </message>
+</context>
+<context>
+    <name>plota::unoart</name>
+    <message>
+        <source>Red</source>
+        <translation>قرمز</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>زرد</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>سبز</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>آبی</translation>
+    </message>
+    <message>
+        <source>Any colour</source>
+        <translation>هر رنگی</translation>
+    </message>
+    <message>
+        <source>Wild</source>
+        <translation>وایلد</translation>
+    </message>
+    <message>
+        <source>Wild Draw Four</source>
+        <translation>وایلد چهارتا بکش</translation>
+    </message>
+    <message>
+        <source>%1 Skip</source>
+        <translation>رد نوبت %1</translation>
+    </message>
+    <message>
+        <source>%1 Reverse</source>
+        <translation>برعکس %1</translation>
+    </message>
+    <message>
+        <source>%1 Draw Two</source>
+        <translation>دوتا بکش %1</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%2 %1</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>رد نوبت</translation>
+    </message>
+    <message>
+        <source>Reverse</source>
+        <translation>برعکس</translation>
+    </message>
+    <message>
+        <source>Draw Two</source>
+        <translation>دوتا بکش</translation>
+    </message>
+    <message>
+        <source>The next player loses their turn.</source>
+        <translation>نفر بعدی نوبتش را از دست می‌دهد.</translation>
+    </message>
+    <message>
+        <source>Reverses the direction of play (with two players it works like a Skip).</source>
+        <translation>جهت بازی را برعکس می‌کند (در بازی دونفره مثل رد نوبت عمل می‌کند).</translation>
+    </message>
+    <message>
+        <source>The next player draws two cards and loses their turn.</source>
+        <translation>نفر بعدی دو کارت می‌کشد و نوبتش می‌سوزد.</translation>
+    </message>
+    <message>
+        <source>Play it on anything and choose the colour to continue.</source>
+        <translation>روی هر کارتی بازی کن و رنگ ادامه‌ی بازی را انتخاب کن.</translation>
+    </message>
+    <message>
+        <source>Choose the colour; the next player draws four and loses their turn. Only allowed when you hold no card of the current colour.</source>
+        <translation>رنگ را انتخاب کن؛ نفر بعدی چهار کارت می‌کشد و نوبتش می‌سوزد. فقط وقتی مجاز است که هیچ کارتی از رنگ فعلی نداشته باشی.</translation>
+    </message>
+    <message>
+        <source>Play it on the same colour or the same number.</source>
+        <translation>روی کارت هم‌رنگ یا هم‌عدد بازی کن.</translation>
     </message>
 </context>
 </TS>

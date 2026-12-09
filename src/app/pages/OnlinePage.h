@@ -38,6 +38,7 @@ public:
 
 signals:
     void matchStarted(const plota::SessionConfig& config);
+    void unoStarted(const QJsonObject& start);
 
 private:
     QWidget* buildConnectView();
@@ -53,6 +54,12 @@ private:
     void refreshHostInfo();
     void setWaiting(bool waiting, const QString& text = {});
     void appendLobbyChat(const QString& line, bool system = false);
+    void updateCreateOptions();
+    void onTable(const QJsonObject& info);
+    void leaveTable();
+    void layoutSeatGrid();
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    static constexpr int kSeatRowHeight = 34;
 
     GameClient* m_client = nullptr;
     GameServer* m_server = nullptr;
@@ -87,8 +94,25 @@ private:
     QListWidget* m_lobbyChat = nullptr;
     QLineEdit* m_lobbyInput = nullptr;
 
+    QWidget* m_boardOptions = nullptr;
+    QWidget* m_unoOptions = nullptr;
+    SegmentedControl* m_unoSeats = nullptr;
+    SegmentedControl* m_unoTarget = nullptr;
+    QWidget* m_unoStacking = nullptr;
+    QWidget* m_tableBox = nullptr;
+    QLabel* m_tableTitle = nullptr;
+    QLabel* m_tableHint = nullptr;
+    QListWidget* m_tableSeats = nullptr;
+    SegmentedControl* m_botLevel = nullptr;
+    QWidget* m_hostControls = nullptr;
+    QPushButton* m_addBot = nullptr;
+    QPushButton* m_removeBot = nullptr;
+    QPushButton* m_startTable = nullptr;
+    QJsonObject m_table;
+
     bool m_waiting = false;
     bool m_inGame = false;
+    bool m_inTable = false;
 };
 
 } // namespace plota

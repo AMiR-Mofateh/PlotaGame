@@ -25,12 +25,13 @@ class PlayPage;
 class ProfilePage;
 class SettingsPage;
 class SpadesPage;
+class UnoPage;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    enum class Page { Home, Online, Profile, Leaderboard, Settings, Game, Minesweeper, Spades };
+    enum class Page { Home, Online, Profile, Leaderboard, Settings, Game, Minesweeper, Spades, Uno };
 
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
@@ -44,8 +45,10 @@ public:
     GamePage* gamePage() const { return m_game; }
     MinesweeperPage* minesweeperPage() const { return m_mines; }
     SpadesPage* spadesPage() const { return m_spades; }
+    UnoPage* unoPage() const { return m_uno; }
     void startMinesweeper(int level, bool noGuess);
     void startSpades(int level, int targetScore);
+    void startUno(int opponents, int level, int targetScore, bool stacking);
     GameClient* client() const { return m_client; }
     OnlinePage* onlinePage() const { return m_online; }
     Page currentPage() const { return m_current; }
@@ -79,6 +82,7 @@ private:
     GamePage* m_game = nullptr;
     MinesweeperPage* m_mines = nullptr;
     SpadesPage* m_spades = nullptr;
+    UnoPage* m_uno = nullptr;
     AvatarWidget* m_chipAvatar = nullptr;
     QLabel* m_chipName = nullptr;
     QLabel* m_chipSub = nullptr;

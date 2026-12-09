@@ -23,8 +23,9 @@ enum class GameKind : int {
     Mancala,
     Minesweeper, // single player puzzle
     Spades,      // four-player partnership card game
+    Uno,         // 2-8 players, offline against the computer or online
 };
-constexpr int kGameCount = 10;
+constexpr int kGameCount = 11;
 constexpr int kBoardGameCount = 8; // the two-player games driven by IGame (AI, hot-seat, online, replays)
 
 enum class Status : uint8_t { Ongoing, Win, Draw };

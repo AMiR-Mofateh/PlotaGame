@@ -15,6 +15,7 @@
 #include "pages/ProfilePage.h"
 #include "pages/SettingsPage.h"
 #include "pages/SpadesPage.h"
+#include "pages/UnoPage.h"
 #include "widgets/Controls.h"
 #include "widgets/Effects.h"
 
@@ -228,7 +229,8 @@ QWidget* MainWindow::buildShell()
     m_game = new GamePage(m_pages);
     m_mines = new MinesweeperPage(m_pages);
     m_spades = new SpadesPage(m_pages);
-    for (QWidget* page : std::initializer_list<QWidget*> { m_home, m_online, m_profile, m_leaderboard, m_settings, m_game, m_mines, m_spades })
+    m_uno = new UnoPage(m_pages);
+    for (QWidget* page : std::initializer_list<QWidget*> { m_home, m_online, m_profile, m_leaderboard, m_settings, m_game, m_mines, m_spades, m_uno })
         m_pages->addWidget(page);
     layout->addWidget(m_pages, 1);
 
@@ -237,8 +239,12 @@ QWidget* MainWindow::buildShell()
         m_game->startOnline(cfg, m_client);
         navigate(Page::Game);
     });
-    for (PlayPage* page : std::initializer_list<PlayPage*> { m_game, m_mines, m_spades })
+    for (PlayPage* page : std::initializer_list<PlayPage*> { m_game, m_mines, m_spades, m_uno })
         connect(page, &PlayPage::exitRequested, this, &MainWindow::leavePlayPage);
+    connect(m_online, &OnlinePage::unoStarted, this, [this](const QJsonObject& start) {
+        m_uno->startOnline(m_client, start);
+        navigate(Page::Uno);
+    });
     connect(m_profile, &ProfilePage::replayRequested, this, [this](const MatchRecord& record) {
         m_game->startReplay(record);
         navigate(Page::Game);
@@ -262,6 +268,7 @@ PlayPage* MainWindow::playPage(Page page) const
     case Page::Game: return m_game;
     case Page::Minesweeper: return m_mines;
     case Page::Spades: return m_spades;
+    case Page::Uno: return m_uno;
     default: return nullptr;
     }
 }
@@ -334,9 +341,14 @@ void MainWindow::navigate(Page page)
     case Page::Spades:
         target = m_spades;
         break;
+    case Page::Uno:
+        target = m_uno;
+        break;
     }
     m_current = page;
-    app().setMusicContext(page == Page::Minesweeper ? MusicMood::Focus : page == Page::Spades ? MusicMood::Lounge : MusicMood::Ambient);
+    app().setMusicContext(page == Page::Minesweeper                     ? MusicMood::Focus
+                          : (page == Page::Spades || page == Page::Uno) ? MusicMood::Lounge
+                                                                        : MusicMood::Ambient);
     for (auto it = m_nav.begin(); it != m_nav.end(); ++it)
         it.value()->setChecked(it.key() == page || (playPage(page) && it.key() == Page::Home));
     m_pages->setCurrentAnimated(target);
@@ -360,8 +372,26 @@ void MainWindow::startSpades(int level, int targetScore)
     navigate(Page::Spades);
 }
 
+void MainWindow::startUno(int opponents, int level, int targetScore, bool stacking)
+{
+    uno::Rules rules;
+    rules.targetScore = targetScore;
+    rules.stacking = stacking;
+    m_uno->startLocal(opponents, level, rules);
+    navigate(Page::Uno);
+}
+
 void MainWindow::openSetup(GameKind kind)
 {
+    if (kind == GameKind::Uno) {
+        openUnoSetup(
+            host(), [this](int opponents, int level, int target, bool stacking) { startUno(opponents, level, target, stacking); },
+            [this] {
+                m_online->preselectGame(GameKind::Uno);
+                navigate(Page::Online);
+            });
+        return;
+    }
     if (kind == GameKind::Minesweeper) {
         openMinesweeperSetup(host(), [this](int level, bool noGuess) { startMinesweeper(level, noGuess); });
         return;
@@ -391,6 +421,7 @@ void MainWindow::onUserChanged()
         m_game->closeSession();
         m_mines->closeSession();
         m_spades->closeSession();
+        m_uno->closeSession();
         m_client->disconnectFromServer();
         m_auth->reset();
         m_top->setCurrentAnimated(m_auth);

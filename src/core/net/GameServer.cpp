@@ -11,6 +11,8 @@
 #include <QTcpSocket>
 #include <QTimer>
 #include <QUdpSocket>
+#include <algorithm>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -204,9 +206,24 @@ void GameServer::sendError(Client& c, const QString& message)
     send(c, QJsonObject { { key("t"), QStringLiteral("error") }, { key("msg"), message } });
 }
 
+std::vector<int> GameServer::roomClients(const Room& r) const
+{
+    std::vector<int> ids;
+    if (r.kind == GameKind::Uno) {
+        for (const UnoSeat& s : r.table)
+            if (s.clientId)
+                ids.push_back(s.clientId);
+    } else {
+        for (int id : r.seats)
+            if (id)
+                ids.push_back(id);
+    }
+    return ids;
+}
+
 void GameServer::sendToRoom(Room& r, const QJsonObject& m)
 {
-    for (int id : r.seats)
+    for (int id : roomClients(r))
         if (Client* c = client(id))
             send(*c, m);
 }
@@ -241,6 +258,12 @@ void GameServer::handle(Client& c, const QJsonObject& m)
         handleDraw(c, m);
     else if (type == QLatin1String("rematch"))
         handleRematch(c);
+    else if (type == QLatin1String("bot"))
+        handleBot(c, m);
+    else if (type == QLatin1String("begin"))
+        handleBegin(c);
+    else if (type == QLatin1String("uno"))
+        handleUno(c, m);
     else if (type == QLatin1String("ping"))
         send(c, QJsonObject { { key("t"), QStringLiteral("pong") }, { key("ts"), m.value(key("ts")) } });
     else
@@ -291,6 +314,10 @@ void GameServer::handleHello(Client& c, const QJsonObject& m)
 void GameServer::handleCreate(Client& c, const QJsonObject& m)
 {
     const auto kind = gameKindFromId(m.value(key("game")).toString());
+    if (kind && *kind == GameKind::Uno) {
+        createUnoRoom(c, m);
+        return;
+    }
     if (!kind || !isBoardGame(*kind)) {
         sendError(c, QStringLiteral("Unknown game"));
         return;
@@ -326,6 +353,10 @@ void GameServer::handleJoin(Client& c, const QJsonObject& m)
     Room* r = room(m.value(key("room")).toInt());
     if (!r || r->started) {
         sendError(c, QStringLiteral("This room is no longer available"));
+        return;
+    }
+    if (r->kind == GameKind::Uno) {
+        joinUnoRoom(c, *r);
         return;
     }
     if (seatOf(*r, c.id) >= 0)
@@ -523,6 +554,10 @@ void GameServer::leaveRoom(Client& c, bool disconnected)
     c.roomId = 0;
     if (!r)
         return;
+    if (r->kind == GameKind::Uno) {
+        leaveUnoRoom(c, *r, disconnected);
+        return;
+    }
     const int seat = seatOf(*r, c.id);
     if (seat < 0)
         return;
@@ -569,6 +604,12 @@ QJsonObject GameServer::lobbySnapshot() const
     for (const auto& [id, r] : m_rooms) {
         QString host;
         int players = 0;
+        if (r->kind == GameKind::Uno) {
+            players = int(r->table.size());
+            auto it = m_clients.find(r->hostId);
+            if (it != m_clients.end())
+                host = it->second->name;
+        }
         for (int cid : r->seats) {
             if (!cid)
                 continue;
@@ -586,6 +627,7 @@ QJsonObject GameServer::lobbySnapshot() const
             { key("game"), QString::fromLatin1(gameInfo(r->kind).id) },
             { key("host"), host },
             { key("players"), players },
+            { key("max"), r->kind == GameKind::Uno ? r->maxSeats : 2 },
             { key("base"), double(r->baseMs) },
             { key("inc"), double(r->incMs) },
             { key("state"), state },
@@ -651,6 +693,304 @@ void GameServer::announce()
     }
     // Same-machine discovery (useful when broadcasts are filtered).
     m_udp->writeDatagram(datagram, QHostAddress::LocalHost, kDiscoveryPort);
+}
+
+// --- UNO tables ---------------------------------------------------------------------------------
+
+namespace {
+
+const char* const kBotNames[] = { "Nova", "Atlas", "Orion", "Luna", "Milo", "Iris", "Zed", "Kai", "Sage", "Rio" };
+const char* const kBotColors[] = { "#a78bfa", "#fb923c", "#34d399", "#f472b6", "#60a5fa", "#fbbf24", "#f87171", "#22d3ee" };
+
+} // namespace
+
+int GameServer::unoSeatOf(const Room& r, int clientId) const
+{
+    for (int i = 0; i < int(r.table.size()); ++i)
+        if (r.table[size_t(i)].clientId == clientId)
+            return i;
+    return -1;
+}
+
+void GameServer::createUnoRoom(Client& c, const QJsonObject& m)
+{
+    if (c.roomId)
+        leaveRoom(c, false);
+    auto r = std::make_unique<Room>();
+    r->id = m_nextRoomId++;
+    r->kind = GameKind::Uno;
+    r->maxSeats = std::clamp(m.value(key("seats")).toInt(4), uno::kMinPlayers, uno::kMaxPlayers);
+    r->unoRules = uno::rulesFromJson(m);
+    r->hostId = c.id;
+    r->table.push_back(UnoSeat { c.id, false, 1, c.name, c.color });
+    c.roomId = r->id;
+    Room& ref = *r;
+    log(QStringLiteral("%1 created UNO table #%2 (%3 seats)").arg(c.name).arg(r->id).arg(r->maxSeats));
+    m_rooms.emplace(r->id, std::move(r));
+    sendTable(ref);
+    broadcastLobby();
+    emit statsChanged();
+}
+
+void GameServer::joinUnoRoom(Client& c, Room& r)
+{
+    if (unoSeatOf(r, c.id) >= 0)
+        return;
+    if (int(r.table.size()) >= r.maxSeats) {
+        sendError(c, QStringLiteral("This table is full"));
+        return;
+    }
+    const int roomId = r.id;
+    if (c.roomId)
+        leaveRoom(c, false);
+    Room* target = room(roomId); // leaving may have changed rooms
+    if (!target || target->started)
+        return;
+    target->table.push_back(UnoSeat { c.id, false, 1, c.name, c.color });
+    c.roomId = target->id;
+    log(QStringLiteral("%1 joined UNO table #%2").arg(c.name).arg(target->id));
+    sendTable(*target);
+    broadcastLobby();
+}
+
+void GameServer::handleBot(Client& c, const QJsonObject& m)
+{
+    Room* r = room(c.roomId);
+    if (!r || r->kind != GameKind::Uno || r->started || r->hostId != c.id)
+        return;
+    const QString op = m.value(key("op")).toString();
+    if (op == QLatin1String("add")) {
+        if (int(r->table.size()) >= r->maxSeats)
+            return;
+        QString name;
+        for (const char* candidate : kBotNames) {
+            const QString n = QString::fromLatin1(candidate);
+            const bool used = std::any_of(r->table.begin(), r->table.end(), [&](const UnoSeat& s) { return s.name == n; });
+            if (!used) {
+                name = n;
+                break;
+            }
+        }
+        if (name.isEmpty())
+            name = QStringLiteral("Bot %1").arg(r->table.size() + 1);
+        const QString color = QString::fromLatin1(kBotColors[r->table.size() % std::size(kBotColors)]);
+        r->table.push_back(UnoSeat { 0, true, std::clamp(m.value(key("level")).toInt(1), 0, 3), name, color });
+    } else if (op == QLatin1String("remove")) {
+        for (int i = int(r->table.size()) - 1; i >= 0; --i) {
+            if (r->table[size_t(i)].bot) {
+                r->table.erase(r->table.begin() + i);
+                break;
+            }
+        }
+    } else {
+        return;
+    }
+    sendTable(*r);
+    broadcastLobby();
+}
+
+void GameServer::handleBegin(Client& c)
+{
+    Room* r = room(c.roomId);
+    if (!r || r->kind != GameKind::Uno || r->hostId != c.id)
+        return;
+    if (r->started && !r->over)
+        return;
+    if (r->table.size() < size_t(uno::kMinPlayers)) {
+        sendError(c, QStringLiteral("Add at least one more player or computer player first"));
+        return;
+    }
+    if (r->director) {
+        r->director->stop();
+        r->director->deleteLater();
+        r->director = nullptr;
+    }
+    std::vector<UnoDirector::Seat> seats;
+    QJsonArray players;
+    for (const UnoSeat& s : r->table) {
+        seats.push_back(UnoDirector::Seat { s.bot, s.level });
+        players.append(QJsonObject {
+            { key("name"), s.name },
+            { key("color"), s.color },
+            { key("bot"), s.bot },
+            { key("level"), s.level },
+        });
+    }
+    r->started = true;
+    r->over = false;
+    ++r->gamesPlayed;
+    r->director = new UnoDirector(seats, r->unoRules, QRandomGenerator::global()->generate64(), this);
+    r->director->setTurnTimeout(30000);
+    r->director->setAutoNextRound(7000);
+    r->director->setPace(m_unoPace);
+    const int roomId = r->id;
+    connect(r->director, &UnoDirector::changed, this, [this, roomId](const std::vector<uno::Event>& events) {
+        if (Room* rr = room(roomId))
+            sendUnoState(*rr, events);
+    });
+    for (int seat = 0; seat < int(r->table.size()); ++seat) {
+        if (Client* cl = client(r->table[size_t(seat)].clientId)) {
+            send(*cl, QJsonObject {
+                          { key("t"), QStringLiteral("start") },
+                          { key("room"), r->id },
+                          { key("game"), QStringLiteral("uno") },
+                          { key("seat"), seat },
+                          { key("players"), players },
+                          { key("rules"), uno::rulesToJson(r->unoRules) },
+                      });
+        }
+    }
+    log(QStringLiteral("UNO table #%1 started with %2 players").arg(r->id).arg(r->table.size()));
+    broadcastLobby();
+    r->director->start();
+}
+
+void GameServer::sendUnoState(Room& r, const std::vector<uno::Event>& events)
+{
+    if (!r.director)
+        return;
+    const uno::Game& g = r.director->game();
+    for (int seat = 0; seat < int(r.table.size()); ++seat) {
+        Client* cl = client(r.table[size_t(seat)].clientId);
+        if (!cl)
+            continue;
+        QJsonArray ev;
+        for (const uno::Event& e : events)
+            ev.append(uno::eventToJson(uno::visibleTo(e, seat)));
+        send(*cl, QJsonObject {
+                      { key("t"), QStringLiteral("uno") },
+                      { key("view"), uno::viewToJson(g.view(seat)) },
+                      { key("ev"), ev },
+                      { key("left"), double(g.current() == seat ? r.director->turnTimeLeftMs() : -1) },
+                      { key("thinking"), r.director->thinkingSeat() },
+                  });
+    }
+    if (g.phase() == uno::Phase::GameOver && !r.over) {
+        r.over = true;
+        log(QStringLiteral("UNO table #%1 finished: %2 won").arg(r.id).arg(r.table[size_t(g.gameWinner())].name));
+        // The table stays open: back to the waiting room so the host can start another game.
+        const int roomId = r.id;
+        QTimer::singleShot(1500, this, [this, roomId] {
+            Room* rr = room(roomId);
+            if (!rr || !rr->over)
+                return;
+            rr->started = false;
+            // Computer players that replaced people who left are not kept for the next game.
+            rr->table.erase(std::remove_if(rr->table.begin(), rr->table.end(), [](const UnoSeat& s) {
+                                return s.bot && s.name.endsWith(QLatin1String(" (bot)"));
+                            }),
+                            rr->table.end());
+            sendTable(*rr);
+            broadcastLobby();
+        });
+    }
+}
+
+void GameServer::handleUno(Client& c, const QJsonObject& m)
+{
+    Room* r = room(c.roomId);
+    if (!r || r->kind != GameKind::Uno || !r->director || !r->started || r->over)
+        return;
+    const int seat = unoSeatOf(*r, c.id);
+    if (seat < 0)
+        return;
+    const QString op = m.value(key("op")).toString();
+    bool ok = false;
+    if (op == QLatin1String("play"))
+        ok = r->director->play(seat, m.value(key("i")).toInt(-1), m.value(key("col")).toInt(uno::NoColor), m.value(key("call")).toBool());
+    else if (op == QLatin1String("draw"))
+        ok = r->director->draw(seat);
+    else if (op == QLatin1String("pass"))
+        ok = r->director->pass(seat);
+    else if (op == QLatin1String("uno"))
+        ok = r->director->callUno(seat);
+    else if (op == QLatin1String("catch"))
+        ok = r->director->catchUno(seat, m.value(key("tg")).toInt(-1));
+    else
+        return;
+    if (!ok && op != QLatin1String("catch") && op != QLatin1String("uno")) {
+        // Out of sync (or a stale click): send the current state again.
+        QJsonArray none;
+        send(c, QJsonObject {
+                    { key("t"), QStringLiteral("uno") },
+                    { key("view"), uno::viewToJson(r->director->game().view(seat)) },
+                    { key("ev"), none },
+                    { key("left"), double(r->director->game().current() == seat ? r->director->turnTimeLeftMs() : -1) },
+                    { key("thinking"), r->director->thinkingSeat() },
+                });
+    }
+}
+
+void GameServer::leaveUnoRoom(Client& c, Room& r, bool disconnected)
+{
+    const int seat = unoSeatOf(r, c.id);
+    if (seat < 0)
+        return;
+    const int roomId = r.id;
+    if (r.started && !r.over && r.director) {
+        // The game goes on: a computer player takes over the seat.
+        UnoSeat& s = r.table[size_t(seat)];
+        s.clientId = 0;
+        s.bot = true;
+        s.level = 1;
+        s.name += QStringLiteral(" (bot)");
+        r.director->setBot(seat, true, 1);
+        log(QStringLiteral("%1 left UNO table #%2; a computer player took over").arg(c.name).arg(roomId));
+    } else {
+        r.table.erase(r.table.begin() + seat);
+    }
+    const bool anyHuman = std::any_of(r.table.begin(), r.table.end(), [](const UnoSeat& s) { return s.clientId != 0; });
+    if (!anyHuman) {
+        log(QStringLiteral("UNO table #%1 closed").arg(roomId));
+        m_rooms.erase(roomId);
+    } else {
+        if (r.hostId == c.id) {
+            for (const UnoSeat& s : r.table)
+                if (s.clientId) {
+                    r.hostId = s.clientId;
+                    break;
+                }
+        }
+        sendTable(r);
+    }
+    if (!disconnected)
+        broadcastLobby();
+    else
+        broadcastLobby();
+    emit statsChanged();
+}
+
+void GameServer::sendTable(Room& r)
+{
+    QJsonArray seats;
+    int hostSeat = -1;
+    for (int i = 0; i < int(r.table.size()); ++i) {
+        const UnoSeat& s = r.table[size_t(i)];
+        if (s.clientId && s.clientId == r.hostId)
+            hostSeat = i;
+        seats.append(QJsonObject {
+            { key("name"), s.name },
+            { key("color"), s.color },
+            { key("bot"), s.bot },
+            { key("level"), s.level },
+        });
+    }
+    for (int i = 0; i < int(r.table.size()); ++i) {
+        Client* cl = client(r.table[size_t(i)].clientId);
+        if (!cl)
+            continue;
+        send(*cl, QJsonObject {
+                      { key("t"), QStringLiteral("table") },
+                      { key("room"), r.id },
+                      { key("game"), QStringLiteral("uno") },
+                      { key("max"), r.maxSeats },
+                      { key("rules"), uno::rulesToJson(r.unoRules) },
+                      { key("host"), hostSeat },
+                      { key("me"), i },
+                      { key("state"), r.started ? (r.over ? QStringLiteral("finished") : QStringLiteral("playing")) : QStringLiteral("waiting") },
+                      { key("seats"), seats },
+                  });
+    }
 }
 
 } // namespace plota

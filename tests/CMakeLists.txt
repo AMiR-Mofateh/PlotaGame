@@ -1,4 +1,4 @@
-foreach(test_name tst_games tst_accounts tst_network tst_minesweeper tst_spades)
+foreach(test_name tst_games tst_accounts tst_network tst_minesweeper tst_spades tst_uno)
     add_executable(${test_name} ${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE plota_core Qt6::Test)
     add_test(NAME ${test_name} COMMAND ${test_name})

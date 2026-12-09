@@ -9,6 +9,7 @@
 #include "game/MinesweeperView.h"
 #include "games/Spades.h"
 #include "widgets/CardArt.h"
+#include "widgets/UnoArt.h"
 
 #include <QCoreApplication>
 #include <QMouseEvent>
@@ -341,6 +342,38 @@ void artSpades(QPainter& p, const QRectF& r, qreal phase)
     }
 }
 
+void artUno(QPainter& p, const QRectF& r, qreal phase)
+{
+    using namespace uno;
+    const qreal h = r.height() * 0.78;
+    const qreal w = h / 1.5;
+    const QPointF base(r.center().x(), r.center().y() + h * 0.06);
+    struct Fan {
+        Card card;
+        qreal angle;
+        qreal dx;
+        qreal lift;
+    };
+    const qreal bob = std::sin(phase * M_PI) * h * 0.05;
+    const Fan fan[] = {
+        { Card { Blue, 7 }, -24, -w * 0.8, 0 },
+        { Card { Yellow, Reverse }, -9, -w * 0.28, 0 },
+        { Card { NoColor, WildDrawFour }, 7, w * 0.24, h * 0.08 + bob },
+        { Card { Red, DrawTwo }, 21, w * 0.76, 0 },
+    };
+    for (const Fan& c : fan) {
+        p.save();
+        p.translate(base + QPointF(c.dx, 0));
+        p.rotate(c.angle);
+        const QRectF card(-w / 2, -h / 2 - c.lift, w, h);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 70));
+        p.drawRoundedRect(card.translated(2, 4), unoart::cornerRadius(card), unoart::cornerRadius(card));
+        unoart::paintFace(p, card, c.card);
+        p.restore();
+    }
+}
+
 } // namespace
 
 void paintGameArt(QPainter& p, GameKind kind, const QRectF& rect, qreal phase)
@@ -358,6 +391,7 @@ void paintGameArt(QPainter& p, GameKind kind, const QRectF& rect, qreal phase)
     case GameKind::TicTacToe: artTicTacToe(p, rect, phase); break;
     case GameKind::Minesweeper: artMinesweeper(p, rect, phase); break;
     case GameKind::Spades: artSpades(p, rect, phase); break;
+    case GameKind::Uno: artUno(p, rect, phase); break;
     }
     p.restore();
 }
@@ -421,6 +455,9 @@ void paintSideToken(QPainter& p, GameKind kind, int seat, const QRectF& rect)
         p.drawPath(cardart::suitPath(cards::kSpades, QRectF(c.x() - r, c.y() - r, r * 2, r * 2)));
         break;
     }
+    case GameKind::Uno:
+        unoart::paintColorWheel(p, c, r * 0.9);
+        break;
     }
     p.restore();
 }
@@ -595,14 +632,18 @@ void GameCard::paintEvent(QPaintEvent*)
             x += iconSize + 10;
         }
     } else {
-        // Solo puzzle or four-player card game against the computer.
+        // Solo puzzle, four-player card game, or UNO (computer and online).
         icons::paint(p, info.players == 1 ? icons::Icon::Profile : icons::Icon::Robot, QRectF(x, footerY + 2, iconSize, iconSize),
                      theme::kTextMuted);
         x += iconSize + 8;
+        if (info.players > 4) {
+            icons::paint(p, icons::Icon::Online, QRectF(x, footerY + 2, iconSize, iconSize), theme::kTextMuted);
+            x += iconSize + 8;
+        }
         p.setFont(theme::font(8.6, QFont::Medium));
         p.setPen(theme::kTextMuted);
         p.drawText(QRectF(x, footerY, 130, iconSize + 4), Qt::AlignLeading | Qt::AlignVCenter,
-                   info.players == 1 ? tr("Solo") : tr("4 players"));
+                   info.players == 1 ? tr("Solo") : (info.players > 4 ? tr("2-8 players") : tr("4 players")));
     }
     if (!m_rating.isEmpty()) {
         QFont rf = theme::font(9, QFont::Bold);

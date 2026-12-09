@@ -1,4 +1,4 @@
-# Plota network protocol (version 2)
+# Plota network protocol (version 3)
 
 Plota uses a small, text-based protocol over **TCP** (default port **45454**).
 Every message is one UTF-8 JSON object terminated by `\n`. Every object has a `"t"` (type) field.
@@ -14,14 +14,15 @@ column 3) or `"12:28:0"` (chess, e2 → e4). The server decodes them against its
 
 | Direction | Message | Notes |
 |---|---|---|
-| C → S | `{"t":"hello","v":2,"name":"Amir","rating":1350,"color":"#22d3ee"}` | Must be the first message. Wrong `v` → `error` + disconnect. |
-| S → C | `{"t":"welcome","id":5,"name":"Amir","server":"Amir's server","v":2}` | `name` may be made unique (e.g. `Amir (2)`). |
+| C → S | `{"t":"hello","v":3,"name":"Amir","rating":1350,"color":"#22d3ee"}` | Must be the first message. Wrong `v` → `error` + disconnect. |
+| S → C | `{"t":"welcome","id":5,"name":"Amir","server":"Amir's server","v":3}` | `name` may be made unique (e.g. `Amir (2)`). |
 | S → C | `{"t":"lobby","server":"…","rooms":[…],"players":[…]}` | Sent after every lobby change. |
 
-Room entries: `{"id":1,"game":"chess","host":"Amir","players":1,"base":300000,"inc":2000,"state":"waiting|playing|finished"}`.
+Room entries: `{"id":1,"game":"chess","host":"Amir","players":1,"max":2,"base":300000,"inc":2000,"state":"waiting|playing|finished"}`
+(`max` is the number of seats: 2 for board games, 2-8 for UNO tables).
 Player entries: `{"name":"Amir","rating":1350,"color":"#22d3ee","status":"lobby|waiting|playing"}`.
 
-Game ids: `tictactoe`, `connect4`, `othello`, `gomoku`, `checkers`, `chess`, `dots`, `mancala`.
+Game ids: `tictactoe`, `connect4`, `othello`, `gomoku`, `checkers`, `chess`, `dots`, `mancala`, `uno`.
 
 ## Rooms and games
 
@@ -45,7 +46,34 @@ Game ids: `tictactoe`, `connect4`, `othello`, `gomoku`, `checkers`, `chess`, `do
 End reasons: `checkmate`, `stalemate`, `threefold_repetition`, `fifty_moves`, `insufficient_material`,
 `four_in_row`, `three_in_row`, `five_in_row`, `board_full`, `most_discs`, `equal_discs`, `no_moves`,
 `no_pieces`, `no_progress`, `most_boxes`, `equal_boxes`, `most_seeds`, `equal_seeds`,
-`resign`, `timeout`, `agreement`, `disconnect`.
+`resign`, `timeout`, `agreement`, `disconnect`, `out` (UNO: a player went out), `left` (UNO).
+
+## UNO tables (version 3)
+
+UNO rooms are tables for 2-8 seats. The creator is the **host**: they fill empty seats with computer players and decide
+when the game starts. The server runs the game (`plota::uno::Game` driven by `UnoDirector`), plays for the computer
+seats and enforces a 30 s turn limit (on timeout it draws or keeps for the player). **Hands are hidden:** each player
+only receives their own cards and the other players' card counts; the cards someone draws are only sent to that player.
+
+| Direction | Message | Notes |
+|---|---|---|
+| C → S | `{"t":"create","game":"uno","seats":4,"target":500,"stack":false}` | `seats` 2-8, `target` 0 (one round), 200 or 500, `stack` = stacking +2/+4. |
+| C → S | `{"t":"join","room":1}` | Takes a free seat while the table is waiting. |
+| S → C | `{"t":"table","room":1,"game":"uno","max":4,"rules":{"target":500,"stack":false},"host":0,"me":2,"state":"waiting","seats":[{"name":"Amir","color":"#22d3ee","bot":false,"level":1},…]}` | Sent to everyone at the table after every change. |
+| C → S | `{"t":"bot","op":"add","level":2}` / `{"t":"bot","op":"remove"}` | Host only, while waiting. `level` 0-3 (Easy … Expert). |
+| C → S | `{"t":"begin"}` | Host only, with at least two seats taken. |
+| S → C | `{"t":"start","room":1,"game":"uno","seat":2,"players":[…],"rules":{…}}` | |
+| S → C | `{"t":"uno","view":{…},"ev":[…],"left":24000,"thinking":-1}` | Your view of the table plus the events since the last message. `left` = ms left on your turn (-1 if it is not your turn), `thinking` = computer seat that is about to move. |
+| C → S | `{"t":"uno","op":"play","i":3,"col":1,"call":false}` | Play card `i` of your hand; `col` = chosen colour for wild cards; `call` = say UNO with this card. |
+| C → S | `{"t":"uno","op":"draw"}` / `{"t":"uno","op":"pass"}` | Draw a card (or take the pending penalty) / keep the card you drew. |
+| C → S | `{"t":"uno","op":"uno"}` / `{"t":"uno","op":"catch","tg":1}` | Call UNO / catch seat `tg` that forgot to call it (+2 cards). |
+| C → S | `{"t":"leave"}` | Leaving a running game hands your seat to a computer player named `<name> (bot)`. |
+
+After a game the table returns to `"state":"waiting"` so the host can start another one. Cards are encoded as
+`colour × 16 + value` (colours 0-3 red, yellow, green, blue, 4 = wild; values 0-9, 10 Skip, 11 Reverse, 12 Draw Two,
+13 Wild, 14 Wild Draw Four). The `view` object carries `seat`, `n` (players), `phase` (0 turn, 1 drawn, 2 round over,
+3 game over), `cur`, `dir`, `top`, `color`, `pending`, `pile`, `hand`, `counts`, `scores`, `uno` and the round results;
+see `uno::viewToJson` / `uno::eventToJson` in `src/core/games/Uno.cpp`.
 
 ## Chat & misc
 
@@ -61,7 +89,7 @@ End reasons: `checkmate`, `stalemate`, `threefold_repetition`, `fifty_moves`, `i
 Servers broadcast a UDP datagram to port **45455** every 1.5 s:
 
 ```json
-{"plota":2,"name":"Amir's server","port":45454,"players":3,"open":1}
+{"plota":3,"name":"Amir's server","port":45454,"players":3,"open":1}
 ```
 
 Clients listen on that port and list servers seen in the last five seconds.

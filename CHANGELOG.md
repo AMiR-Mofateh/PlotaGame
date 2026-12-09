@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.2.0 — UNO for up to eight players, and better playing cards
+
+### Added
+- **UNO** for 2-8 players with the official rules and the full 108-card deck: 0-9 in four colours, Skip, Reverse,
+  Draw Two, Wild and Wild Draw Four (only legal without a card of the colour in play), drawing and keeping, the UNO call
+  with catching (+2), reshuffling the discard pile, blocked rounds and scoring to 500 or 200 points or a single round.
+  Optional stacking of +2/+4. Full how-to-play page and a description of every card.
+- Computer players on four levels that only see their own cards: they save Wild cards, stay in their colours, punish a
+  player about to go out, track which colours the next player lacks and avoid reversing into a near-winner.
+- **Online UNO tables** on the Plota server: 2-8 seats, the host fills empty seats with computer players and starts the
+  game, every player only receives their own hand, 30-second turns, rounds continue automatically, and a player who
+  leaves is replaced by a computer player. Protocol version 3 (see `docs/PROTOCOL.md`).
+- Animated UNO table: dealing, flying and flipping cards, a direction ring, colour chips, speech bubbles, a colour picker,
+  a scoreboard, a table log and chat, round summaries, hints (**H**) and keys **D** draw, **K** keep, **U** UNO.
+- **Card styles** for Spades: Classic, Royal, Midnight and Four colour (faces and backs), in Settings and the Spades setup.
+
+### Fixed
+- Spades cards showed one pip on every number card. Number cards now carry the correct number of pips in the classic
+  layouts, Jack, Queen and King have illustrated faces and each ace has its own design.
+- Persian layouts: score rows and log lines that start with a Latin name are now laid out right-to-left.
+
+### Performance
+- Card faces are rendered once per size and style and cached; opponents' fans are cached per card count. A full frame of
+  an eight-player UNO table paints in about 4.5 ms (well inside the 16.7 ms of a 60 fps frame), and only the regions
+  that change are repainted between animations.
+
 ## 2.1.1 — Sound, music & a livelier Minesweeper
 
 ### Added

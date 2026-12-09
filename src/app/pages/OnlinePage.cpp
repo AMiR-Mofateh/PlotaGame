@@ -4,6 +4,7 @@
 #include "GameInfo.h"
 #include "Icons.h"
 #include "Theme.h"
+#include "games/Uno.h"
 #include "net/GameClient.h"
 #include "net/GameServer.h"
 #include "net/LanDiscovery.h"
@@ -15,6 +16,7 @@
 
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QHostInfo>
 #include <QLabel>
@@ -25,6 +27,8 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace plota {
 
@@ -83,6 +87,7 @@ OnlinePage::OnlinePage(GameClient* client, QWidget* parent)
     m_views->addWidget(m_lobbyView);
     root->addWidget(m_views);
 
+    updateCreateOptions();
     connect(m_browser, &LanBrowser::serversChanged, this, &OnlinePage::refreshLanList);
     connect(m_client, &GameClient::connected, this, &OnlinePage::onConnected);
     connect(m_client, &GameClient::disconnected, this, &OnlinePage::onDisconnected);
@@ -98,6 +103,11 @@ OnlinePage::OnlinePage(GameClient* client, QWidget* parent)
         m_inGame = true;
         setWaiting(false);
         emit matchStarted(onlineConfigFromStart(info));
+    });
+    connect(m_client, &GameClient::tableUpdated, this, &OnlinePage::onTable);
+    connect(m_client, &GameClient::unoStarted, this, [this](const QJsonObject& info) {
+        m_inGame = true;
+        emit unoStarted(info);
     });
     connect(m_client, &GameClient::chatReceived, this, [this](const QString& from, const QString& text, bool room) {
         if (!room)
@@ -261,24 +271,107 @@ QWidget* OnlinePage::buildLobbyView()
     row->setSpacing(10);
     m_gameCombo = new QComboBox;
     m_gameCombo->setIconSize(QSize(42, 30));
+    m_gameCombo->addItem(gameIcon(GameKind::Uno), gameInfo(GameKind::Uno).name(), int(GameKind::Uno));
     for (GameKind kind : boardGames())
         m_gameCombo->addItem(gameIcon(kind), gameInfo(kind).name(), int(kind));
     m_gameCombo->setMinimumWidth(190);
     row->addWidget(m_gameCombo);
+    m_boardOptions = new QWidget;
+    auto* boardLayout = new QVBoxLayout(m_boardOptions);
+    boardLayout->setContentsMargins(0, 0, 0, 0);
     m_clockSeg = new SegmentedControl;
     for (const ClockOption& c : kClocks)
         m_clockSeg->addOption(clockText(c.base, c.inc), int(&c - kClocks));
-    row->addWidget(m_clockSeg, 1);
-    cl->addLayout(row);
-    auto* row2 = new QHBoxLayout;
+    boardLayout->addWidget(m_clockSeg);
     m_sideSeg = new SegmentedControl;
     m_sideSeg->addOption(tr("Random side"), -1);
     m_sideSeg->addOption(tr("Move first"), 0);
     m_sideSeg->addOption(tr("Move second"), 1);
-    row2->addWidget(m_sideSeg, 1);
+    boardLayout->addWidget(m_sideSeg);
+    row->addWidget(m_boardOptions, 1);
+    // UNO tables: number of seats, target score and the stacking house rule.
+    m_unoOptions = new QWidget;
+    auto* unoLayout = new QVBoxLayout(m_unoOptions);
+    unoLayout->setContentsMargins(0, 0, 0, 0);
+    m_unoSeats = new SegmentedControl;
+    for (int n = 2; n <= 8; ++n)
+        m_unoSeats->addOption(tr("%1 seats").arg(n), n);
+    m_unoSeats->selectData(4);
+    unoLayout->addWidget(m_unoSeats);
+    auto* unoRow = new QHBoxLayout;
+    m_unoTarget = new SegmentedControl;
+    m_unoTarget->addOption(tr("One round"), 0);
+    m_unoTarget->addOption(tr("200 points"), 200);
+    m_unoTarget->addOption(tr("500 points"), 500);
+    m_unoTarget->selectData(200);
+    unoRow->addWidget(m_unoTarget, 1);
+    auto* stacking = new ToggleSwitch;
+    stacking->setToolTip(tr("Stacking: answer +2 / +4 with another one"));
+    m_unoStacking = stacking;
+    unoRow->addWidget(makeLabel(tr("Stacking"), QStringLiteral("muted")));
+    unoRow->addWidget(stacking);
+    unoLayout->addLayout(unoRow);
+    row->addWidget(m_unoOptions, 1);
+    cl->addLayout(row);
+    auto* row2 = new QHBoxLayout;
+    row2->addStretch();
     m_createBtn = makeButton(tr("Create room"), QStringLiteral("primary"), icons::Icon::Plus, true);
     row2->addWidget(m_createBtn);
     cl->addLayout(row2);
+
+    // The UNO waiting room: seats, computer players and the host's start button.
+    m_tableBox = new QFrame;
+    m_tableBox->setObjectName(QStringLiteral("TableBox"));
+    m_tableBox->setStyleSheet(QStringLiteral("QFrame#TableBox { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);"
+                                             " border-radius: 14px; }"));
+    auto* tl = new QVBoxLayout(m_tableBox);
+    tl->setContentsMargins(14, 12, 14, 12);
+    tl->setSpacing(8);
+    m_tableTitle = makeLabel(QString(), QStringLiteral("h3"));
+    tl->addWidget(m_tableTitle);
+    m_tableSeats = new QListWidget;
+    m_tableSeats->setIconSize(QSize(26, 26));
+    m_tableSeats->setSelectionMode(QAbstractItemView::NoSelection);
+    // Two columns, so a full table of eight fits in four compact rows.
+    m_tableSeats->setFlow(QListView::LeftToRight);
+    m_tableSeats->setWrapping(true);
+    m_tableSeats->setResizeMode(QListView::Adjust);
+    m_tableSeats->setMovement(QListView::Static);
+    m_tableSeats->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_tableSeats->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_tableSeats->setFixedHeight(4 * kSeatRowHeight + 8);
+    m_tableSeats->viewport()->installEventFilter(this);
+    tl->addWidget(m_tableSeats);
+    m_tableHint = makeLabel(QString(), QStringLiteral("muted"));
+    m_tableHint->setWordWrap(true);
+    tl->addWidget(m_tableHint);
+    m_hostControls = new QWidget;
+    auto* hl = new QHBoxLayout(m_hostControls);
+    hl->setContentsMargins(0, 0, 0, 0);
+    m_botLevel = new SegmentedControl;
+    for (int i = 0; i < kAiLevels; ++i)
+        m_botLevel->addOption(aiLevelName(i), i);
+    m_botLevel->setCurrentIndex(1);
+    hl->addWidget(m_botLevel, 1);
+    m_addBot = makeButton(tr("Add computer"), QString(), icons::Icon::Robot, true);
+    m_removeBot = makeIconButton(icons::Icon::Close, tr("Remove a computer player"));
+    hl->addWidget(m_addBot);
+    hl->addWidget(m_removeBot);
+    tl->addWidget(m_hostControls);
+    auto* tableButtons = new QHBoxLayout;
+    auto* leaveTableBtn = makeButton(tr("Leave table"), QStringLiteral("ghost"));
+    m_startTable = makeButton(tr("Start game"), QStringLiteral("primary"), icons::Icon::Play, true);
+    tableButtons->addWidget(leaveTableBtn);
+    tableButtons->addStretch();
+    tableButtons->addWidget(m_startTable);
+    tl->addLayout(tableButtons);
+    cl->addWidget(m_tableBox);
+    m_tableBox->hide();
+    connect(m_addBot, &QPushButton::clicked, this, [this] { m_client->addBot(m_botLevel->currentData().toInt()); });
+    connect(m_removeBot, &QPushButton::clicked, this, [this] { m_client->removeBot(); });
+    connect(m_startTable, &QPushButton::clicked, this, [this] { m_client->beginGame(); });
+    connect(leaveTableBtn, &QPushButton::clicked, this, &OnlinePage::leaveTable);
+    connect(m_gameCombo, &QComboBox::currentIndexChanged, this, &OnlinePage::updateCreateOptions);
     m_waitingBox = new QWidget;
     auto* wl = new QHBoxLayout(m_waitingBox);
     wl->setContentsMargins(0, 0, 0, 0);
@@ -338,6 +431,12 @@ QWidget* OnlinePage::buildLobbyView()
     connect(m_leaveBtn, &QPushButton::clicked, this, &OnlinePage::leaveServer);
     connect(m_createBtn, &QPushButton::clicked, this, [this] {
         const auto kind = GameKind(m_gameCombo->currentData().toInt());
+        if (kind == GameKind::Uno) {
+            m_client->createUnoRoom(m_unoSeats->currentData().toInt(), m_unoTarget->currentData().toInt(),
+                                    static_cast<ToggleSwitch*>(m_unoStacking)->isChecked());
+            app().play(Sfx::Click);
+            return;
+        }
         const ClockOption c = kClocks[std::clamp(m_clockSeg->currentData().toInt(), 0, 3)];
         m_client->createRoom(QString::fromLatin1(gameInfo(kind).id), c.base, c.inc, m_sideSeg->currentData().toInt());
         app().play(Sfx::Click);
@@ -375,6 +474,7 @@ void OnlinePage::preselectGame(GameKind kind)
     const int index = m_gameCombo->findData(int(kind));
     if (index >= 0)
         m_gameCombo->setCurrentIndex(index);
+    updateCreateOptions();
 }
 
 void OnlinePage::returnToLobby()
@@ -382,6 +482,80 @@ void OnlinePage::returnToLobby()
     m_inGame = false;
     setWaiting(false);
     m_views->setCurrentWidget(m_client->isConnected() ? m_lobbyView : m_connectView);
+    if (!m_table.isEmpty())
+        onTable(m_table);
+}
+
+void OnlinePage::updateCreateOptions()
+{
+    const bool uno = GameKind(m_gameCombo->currentData().toInt()) == GameKind::Uno;
+    m_boardOptions->setVisible(!uno);
+    m_unoOptions->setVisible(uno);
+    m_createBtn->setText(uno ? tr("Create table") : tr("Create room"));
+}
+
+void OnlinePage::onTable(const QJsonObject& info)
+{
+    m_table = info;
+    const QString state = info.value(QStringLiteral("state")).toString();
+    if (state == QLatin1String("playing"))
+        return; // the UNO page is showing the game
+    m_inTable = true;
+    const QJsonArray seats = info.value(QStringLiteral("seats")).toArray();
+    const int max = info.value(QStringLiteral("max")).toInt();
+    const int me = info.value(QStringLiteral("me")).toInt(-1);
+    const int host = info.value(QStringLiteral("host")).toInt(-1);
+    const uno::Rules rules = uno::rulesFromJson(info.value(QStringLiteral("rules")).toObject());
+    m_tableTitle->setText(tr("UNO table #%1  -  %2 / %3 players").arg(info.value(QStringLiteral("room")).toInt()).arg(seats.size()).arg(max));
+    m_tableSeats->clear();
+    for (int i = 0; i < seats.size(); ++i) {
+        const QJsonObject s = seats.at(i).toObject();
+        QPixmap pm(26, 26);
+        pm.fill(Qt::transparent);
+        {
+            QPainter p(&pm);
+            paintAvatar(p, QRectF(0, 0, 26, 26), s.value(QStringLiteral("name")).toString(),
+                        QColor(s.value(QStringLiteral("color")).toString()), s.value(QStringLiteral("bot")).toBool());
+        }
+        QString line = s.value(QStringLiteral("name")).toString();
+        if (s.value(QStringLiteral("bot")).toBool())
+            line += QStringLiteral("  -  ") + tr("computer (%1)").arg(aiLevelName(s.value(QStringLiteral("level")).toInt()));
+        if (i == host)
+            line += QStringLiteral("  -  ") + tr("host");
+        if (i == me)
+            line += QStringLiteral("  -  ") + tr("you");
+        auto* seatItem = new QListWidgetItem(QIcon(pm), line);
+        seatItem->setToolTip(line);
+        m_tableSeats->addItem(seatItem);
+    }
+    for (int i = int(seats.size()); i < max; ++i) {
+        auto* item = new QListWidgetItem(tr("Free seat"));
+        item->setForeground(theme::kTextMuted);
+        m_tableSeats->addItem(item);
+    }
+    layoutSeatGrid();
+    const bool isHost = me >= 0 && me == host;
+    m_hostControls->setVisible(isHost);
+    m_startTable->setVisible(isHost);
+    m_startTable->setEnabled(seats.size() >= 2);
+    m_addBot->setEnabled(seats.size() < max);
+    const QString target = rules.targetScore > 0 ? tr("to %1 points").arg(rules.targetScore) : tr("one round");
+    const QString stacking = rules.stacking ? tr("stacking on") : tr("no stacking");
+    m_tableHint->setText(isHost ? tr("Playing %1, %2. Invite friends to join this table, fill empty seats with computer players, then "
+                                     "start the game.")
+                                      .arg(target, stacking)
+                                : tr("Playing %1, %2. Waiting for the host to start the game...").arg(target, stacking));
+    m_tableBox->show();
+    m_createBtn->setEnabled(false);
+}
+
+void OnlinePage::leaveTable()
+{
+    m_client->leaveRoom();
+    m_inTable = false;
+    m_table = QJsonObject();
+    m_tableBox->hide();
+    m_createBtn->setEnabled(!m_waiting);
 }
 
 void OnlinePage::startHosting()
@@ -486,6 +660,9 @@ void OnlinePage::onDisconnected(const QString& reason)
 {
     m_joinBtn->setEnabled(true);
     m_inGame = false;
+    m_inTable = false;
+    m_table = QJsonObject();
+    m_tableBox->hide();
     setWaiting(false);
     m_connectStatus->setText(reason);
     if (m_views->currentWidget() == m_lobbyView) {
@@ -520,18 +697,27 @@ void OnlinePage::onLobby(const QJsonArray& rooms, const QJsonArray& players)
         texts->setSpacing(0);
         auto* title = makeLabel(gameInfo(*kind).name(), QStringLiteral("h3"));
         texts->addWidget(title);
-        texts->addWidget(makeLabel(tr("by %1  -  %2").arg(host, clockText(qint64(r.value(QStringLiteral("base")).toDouble()),
-                                                                         qint64(r.value(QStringLiteral("inc")).toDouble()))),
-                                   QStringLiteral("muted")));
+        const bool isUno = *kind == GameKind::Uno;
+        const int playersIn = r.value(QStringLiteral("players")).toInt();
+        const int maxPlayers = r.value(QStringLiteral("max")).toInt(2);
+        if (isUno)
+            texts->addWidget(makeLabel(tr("by %1  -  %2 / %3 players").arg(host).arg(playersIn).arg(maxPlayers), QStringLiteral("muted")));
+        else
+            texts->addWidget(makeLabel(tr("by %1  -  %2").arg(host, clockText(qint64(r.value(QStringLiteral("base")).toDouble()),
+                                                                             qint64(r.value(QStringLiteral("inc")).toDouble()))),
+                                       QStringLiteral("muted")));
         rowLayout->addLayout(texts, 1);
-        if (waiting && !mine) {
+        const bool inThisTable = isUno && m_inTable && m_table.value(QStringLiteral("room")).toInt() == r.value(QStringLiteral("id")).toInt();
+        if (waiting && !mine && !inThisTable && (!isUno || playersIn < maxPlayers)) {
             auto* join = makeButton(tr("Join"), QStringLiteral("primary"));
             const int id = r.value(QStringLiteral("id")).toInt();
             connect(join, &QPushButton::clicked, this, [this, id] { m_client->joinRoom(id); });
             rowLayout->addWidget(join);
         } else {
-            auto* badge = makeLabel(waiting ? tr("Your room") : (state == QLatin1String("playing") ? tr("Playing") : tr("Finished")),
-                                    QStringLiteral("badge"));
+            const QString badgeText = (mine || inThisTable) && waiting ? tr("Your room")
+                                    : waiting                          ? tr("Full")
+                                    : (state == QLatin1String("playing") ? tr("Playing") : tr("Finished"));
+            auto* badge = makeLabel(badgeText, QStringLiteral("badge"));
             rowLayout->addWidget(badge);
         }
         m_rooms->setItemWidget(item, rowWidget);
@@ -569,7 +755,7 @@ void OnlinePage::setWaiting(bool waiting, const QString& text)
     m_waiting = waiting;
     m_waitingBox->setVisible(waiting);
     m_waitingLabel->setText(text);
-    m_createBtn->setEnabled(!waiting);
+    m_createBtn->setEnabled(!waiting && !m_inTable);
 }
 
 void OnlinePage::appendLobbyChat(const QString& line, bool system)
@@ -579,6 +765,20 @@ void OnlinePage::appendLobbyChat(const QString& line, bool system)
         item->setForeground(theme::kTextMuted);
     m_lobbyChat->addItem(item);
     m_lobbyChat->scrollToBottom();
+}
+
+void OnlinePage::layoutSeatGrid()
+{
+    const int columnWidth = std::max(120, (m_tableSeats->viewport()->width() - 2) / 2);
+    if (m_tableSeats->gridSize().width() != columnWidth)
+        m_tableSeats->setGridSize(QSize(columnWidth, kSeatRowHeight));
+}
+
+bool OnlinePage::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_tableSeats->viewport() && event->type() == QEvent::Resize)
+        layoutSeatGrid();
+    return QWidget::eventFilter(watched, event);
 }
 
 } // namespace plota

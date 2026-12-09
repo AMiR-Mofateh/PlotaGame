@@ -2,6 +2,8 @@
 
 #include "GameTypes.h"
 #include "IGame.h"
+#include "games/Uno.h"
+#include "games/UnoDirector.h"
 #include "net/Protocol.h"
 
 #include <QElapsedTimer>
@@ -41,6 +43,7 @@ public:
     QString serverName() const { return m_name; }
     int clientCount() const;
     int roomCount() const { return int(m_rooms.size()); }
+    void setUnoPace(double factor) { m_unoPace = factor; } // speed of computer players (tests)
 
 signals:
     void logMessage(const QString& line);
@@ -58,7 +61,22 @@ private:
         net::LineReader reader;
     };
 
+    struct UnoSeat {
+        int clientId = 0; // 0 = computer player
+        bool bot = false;
+        int level = 1;
+        QString name;
+        QString color;
+    };
+
     struct Room {
+        ~Room()
+        {
+            if (director) {
+                director->stop();
+                director->deleteLater();
+            }
+        }
         int id = 0;
         GameKind kind = GameKind::TicTacToe;
         qint64 baseMs = 0;
@@ -73,6 +91,12 @@ private:
         int drawOfferSeat = -1;
         std::array<bool, 2> rematch { false, false };
         int gamesPlayed = 0;
+        // UNO tables: any number of seats, a host, computer players and a server-side director.
+        int maxSeats = 2;
+        int hostId = 0;
+        uno::Rules unoRules;
+        std::vector<UnoSeat> table;
+        UnoDirector* director = nullptr;
     };
 
     void onNewConnection();
@@ -86,6 +110,16 @@ private:
     void handleChat(Client& c, const QJsonObject& m);
     void handleDraw(Client& c, const QJsonObject& m);
     void handleRematch(Client& c);
+    void createUnoRoom(Client& c, const QJsonObject& m);
+    void joinUnoRoom(Client& c, Room& r);
+    void handleBot(Client& c, const QJsonObject& m);
+    void handleBegin(Client& c);
+    void handleUno(Client& c, const QJsonObject& m);
+    void leaveUnoRoom(Client& c, Room& r, bool disconnected);
+    void sendTable(Room& r);
+    void sendUnoState(Room& r, const std::vector<uno::Event>& events);
+    int unoSeatOf(const Room& r, int clientId) const;
+    std::vector<int> roomClients(const Room& r) const;
 
     void send(Client& c, const QJsonObject& m);
     void sendError(Client& c, const QString& message);
@@ -116,6 +150,7 @@ private:
     int m_nextRoomId = 1;
     QString m_name;
     bool m_announce = false;
+    double m_unoPace = 1.0;
 };
 
 } // namespace plota
