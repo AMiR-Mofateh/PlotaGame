@@ -30,6 +30,8 @@ public:
     bool isMatchInProgress() const override;
     void requestExit() override;
     void closeSession() override;
+    void setImmersive(bool on) override;
+    QColor ambience() const override;
 
     SpadesSession* session() const { return m_session; }
     SpadesTable* table() const { return m_table; }
@@ -79,6 +81,8 @@ private:
     int m_suggestedBid = -1;
     int m_ratingDelta = 0;
     bool m_recorded = false;
+    bool m_newBadge = false;
+    QWidget* m_side = nullptr;
     QString m_lastEvent;
 };
 

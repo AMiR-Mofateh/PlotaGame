@@ -54,6 +54,9 @@ struct UserProfile {
     QMap<QString, GameStats> stats; // key: GameInfo::id
     QList<MatchRecord> history;     // newest first
     QMap<QString, int> bestTimes;   // personal records in ms, e.g. "minesweeper/expert"
+    // Things that only grow: stars per stage ("mines/stars/12"), and for every game the computer
+    // levels that were beaten as a bit mask ("mastery/chess").
+    QMap<QString, int> progress;
 
     // Credentials (never stored in plain text).
     QByteArray salt;
@@ -67,6 +70,12 @@ struct UserProfile {
     int points() const;        // leaderboard points: 3 per win, 1 per draw (rated games only)
     int overallRating() const; // mean rating of the rated games that were played
     int bestTime(const QString& key) const { return bestTimes.value(key, 0); } // 0 = none
+    bool hasBeaten(const QString& game, int aiLevel) const { return (progress.value(QStringLiteral("mastery/") + game) >> aiLevel) & 1; }
+    int highestLevelBeaten(const QString& game) const; // -1 = none
+    // Games in a row won (> 0) or lost (< 0) against one computer level, newest first.
+    int recentRun(const QString& game, int aiLevel) const;
+    // The computer level that should give a close game next.
+    int recommendedLevel(const QString& game) const;
 };
 
 // Persistent local accounts with salted PBKDF2-SHA256 password hashes,
@@ -99,6 +108,8 @@ public:
     int recordMatch(UserProfile& user, MatchRecord record, int opponentRating);
     // Stores `ms` if it beats the user's record for `key`; returns true for a new record.
     bool recordBestTime(UserProfile& user, const QString& key, int ms);
+    // Raises a progress value; returns true when it was lower before.
+    bool raiseProgress(UserProfile& user, const QString& key, int value);
     void resetStats(UserProfile& user);
 
     static bool isValidUsername(const QString& s);

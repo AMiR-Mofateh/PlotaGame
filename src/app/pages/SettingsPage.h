@@ -9,6 +9,7 @@ namespace plota {
 
 class CardThemePicker;
 class SegmentedControl;
+class TileGrid;
 class ToggleSwitch;
 
 class SettingsPage : public QWidget {
@@ -25,6 +26,8 @@ private:
     SegmentedControl* m_language = nullptr;
     SegmentedControl* m_animation = nullptr;
     CardThemePicker* m_cardTheme = nullptr;
+    TileGrid* m_backdrop = nullptr;
+    ToggleSwitch* m_coach = nullptr;
     ToggleSwitch* m_sound = nullptr;
     QSlider* m_volume = nullptr;
     ToggleSwitch* m_music = nullptr;

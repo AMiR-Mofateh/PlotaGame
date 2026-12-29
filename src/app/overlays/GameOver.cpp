@@ -1,6 +1,7 @@
 #include "GameOver.h"
 
 #include "AppContext.h"
+#include "GameInfo.h"
 #include "Icons.h"
 #include "Theme.h"
 #include "widgets/Controls.h"
@@ -13,6 +14,7 @@
 #include <QElapsedTimer>
 #include <QRegion>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -21,8 +23,86 @@
 
 namespace plota {
 
+namespace {
+
+// Three stars that pop in one after another, each with a note of a rising chord.
+class StarRow : public QWidget {
+public:
+    StarRow(int stars, QWidget* parent = nullptr)
+        : QWidget(parent)
+        , m_stars(stars)
+    {
+        setFixedHeight(58);
+        const qreal pace = app().animationFactor();
+        if (pace <= 0)
+            return;
+        m_t = 0.0;
+        auto* anim = new QVariantAnimation(this);
+        anim->setDuration(int((420 + 260 * 3) * pace));
+        anim->setStartValue(0.0);
+        anim->setEndValue(4.6);
+        connect(anim, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) {
+            const qreal before = m_t;
+            m_t = v.toReal();
+            for (int i = 0; i < m_stars; ++i) {
+                static const float kPitch[3] = { 1.0f, 1.26f, 1.5f };
+                if (before < start(i) + 0.1 && m_t >= start(i) + 0.1)
+                    app().play(Sfx::Cascade, kPitch[i], 0.9f);
+            }
+            update();
+        });
+        anim->start(QAbstractAnimation::DeleteWhenStopped);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        for (int i = 0; i < 3; ++i) {
+            const qreal size = i == 1 ? 46 : 36;
+            const QPointF c(width() / 2.0 + (i - 1) * 54.0, height() / 2.0 + (i == 1 ? -2 : 5));
+            const QRectF r(c.x() - size / 2, c.y() - size / 2, size, size);
+            icons::paint(p, icons::Icon::Star, r, QColor(255, 255, 255, 30));
+            const qreal k = std::clamp(m_t - start(i), 0.0, 1.0);
+            if (i >= m_stars || k <= 0.0)
+                continue;
+            const qreal overshoot = 1.0 + 0.45 * std::sin(k * M_PI) * (1.0 - k);
+            p.save();
+            p.translate(c);
+            p.rotate((1.0 - k) * -40.0);
+            p.scale(k * overshoot, k * overshoot);
+            p.translate(-c);
+            icons::paint(p, icons::Icon::Star, r, theme::kWarning);
+            p.restore();
+        }
+    }
+
+private:
+    static qreal start(int i) { return 0.8 + i * 0.95; }
+    int m_stars;
+    qreal m_t = 100.0;
+};
+
+} // namespace
+
+int addLevelAdvice(GameOverInfo& info, const QString& game, int level, bool newBadge)
+{
+    const UserProfile* user = app().currentUser();
+    if (!user || level < 0)
+        return -1;
+    if (newBadge)
+        info.note = GameOverOverlay::tr("First win against this level: %1!").arg(aiLevelName(level));
+    const int suggested = user->recommendedLevel(game);
+    if (suggested == level)
+        return -1;
+    info.extraText = suggested > level ? GameOverOverlay::tr("Ready for %1?").arg(aiLevelName(suggested))
+                                       : GameOverOverlay::tr("Try %1").arg(aiLevelName(suggested));
+    info.extraIcon = icons::Icon::Trophy;
+    return suggested;
+}
+
 GameOverOverlay::GameOverOverlay(QWidget* host, const GameOverInfo& info)
-    : Overlay(host, 460)
+    : Overlay(host, 480)
 {
     setDismissible(false);
     auto* layout = body();
@@ -33,10 +113,18 @@ GameOverOverlay::GameOverOverlay(QWidget* host, const GameOverInfo& info)
     title->setFont(theme::font(26, QFont::Black));
     title->setStyleSheet(QStringLiteral("color: %1;").arg(info.accent.name()));
     layout->addWidget(title);
+    if (info.stars >= 0)
+        layout->addWidget(new StarRow(info.stars));
     auto* subtitle = makeLabel(info.subtitle, QStringLiteral("dim"));
     subtitle->setAlignment(Qt::AlignCenter);
     subtitle->setWordWrap(true);
     layout->addWidget(subtitle);
+    if (!info.note.isEmpty()) {
+        auto* note = makeLabel(info.note, QStringLiteral("muted"));
+        note->setAlignment(Qt::AlignCenter);
+        note->setWordWrap(true);
+        layout->addWidget(note);
+    }
     layout->addSpacing(6);
 
     auto* stats = new QHBoxLayout;
@@ -61,15 +149,24 @@ GameOverOverlay::GameOverOverlay(QWidget* host, const GameOverInfo& info)
     layout->addLayout(stats);
     layout->addSpacing(8);
 
-    auto* primary = makeButton(info.primaryText, QStringLiteral("primary"), icons::Icon::Restart, true);
-    auto* reviewBtn = makeButton(tr("Review game"), QString(), icons::Icon::Play, true);
+    auto* primary = makeButton(info.primaryText, QStringLiteral("primary"), info.primaryIcon, true);
+    auto* extraBtn = makeButton(info.extraText, QString(), info.extraIcon, true);
+    auto* reviewBtn = makeButton(info.reviewText.isEmpty() ? tr("Review game") : info.reviewText, QString(), info.reviewIcon, true);
     auto* leaveBtn = makeButton(info.leaveText, QStringLiteral("ghost"));
     layout->addWidget(primary);
     auto* row = new QHBoxLayout;
+    row->setSpacing(8);
+    row->addWidget(extraBtn, 1);
     row->addWidget(reviewBtn, 1);
-    row->addWidget(leaveBtn, 1);
+    extraBtn->setVisible(!info.extraText.isEmpty());
     reviewBtn->setVisible(info.showReview);
-    layout->addLayout(row);
+    if (info.extraText.isEmpty()) {
+        row->addWidget(leaveBtn, 1);
+        layout->addLayout(row);
+    } else {
+        layout->addLayout(row);
+        layout->addWidget(leaveBtn);
+    }
 
     connect(primary, &QPushButton::clicked, this, [this] {
         dismiss(1);
@@ -82,6 +179,10 @@ GameOverOverlay::GameOverOverlay(QWidget* host, const GameOverInfo& info)
     connect(leaveBtn, &QPushButton::clicked, this, [this] {
         dismiss(3);
         emit leave();
+    });
+    connect(extraBtn, &QPushButton::clicked, this, [this] {
+        dismiss(4);
+        emit extra();
     });
 }
 

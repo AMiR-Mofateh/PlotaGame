@@ -16,6 +16,9 @@ class Othello {
 public:
     static constexpr GameKind kKind = GameKind::Othello;
     static constexpr bool kChessLike = false;
+    static constexpr bool kReduce = true;
+    static constexpr int kOrderScale = 120;
+    static constexpr double kEvalScale = 105.0;
 
     Othello();
 
@@ -41,7 +44,11 @@ public:
     bool isNoisy(const Move&) const { return false; }
     uint64_t hash() const;
 
+    // Perfect play to the end of the game; empty when it could not be solved in time.
+    std::vector<ScoredMove> solveExactly(int timeMs, int threads, bool allMoves, const std::atomic<bool>* stop) const;
+
     static Move think(const Othello& s, const AiParams& params, const std::atomic<bool>* stop);
+    static Analysis analyze(const Othello& s, int timeMs, const std::atomic<bool>* stop);
 
 private:
     std::array<uint64_t, 2> m_bits { 0, 0 };

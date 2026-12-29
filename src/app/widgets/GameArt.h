@@ -49,6 +49,8 @@ public:
     explicit GameCard(GameKind kind, QWidget* parent = nullptr);
     GameKind kind() const { return m_kind; }
     void setRatingText(const QString& text);
+    void setMastery(int mask, int levels);       // computer levels beaten, one dot each (levels = 0 hides them)
+    void setCornerText(const QString& text);     // e.g. collected stars, shown instead of the dots
     QSize sizeHint() const override { return { 270, 290 }; }
     QSize minimumSizeHint() const override { return { 220, 270 }; }
 
@@ -67,6 +69,9 @@ private:
 
     GameKind m_kind;
     QString m_rating;
+    QString m_corner;
+    int m_mastery = 0;
+    int m_levels = 0;
     qreal m_hover = 0.0;
     bool m_pressed = false;
     QVariantAnimation* m_anim = nullptr;

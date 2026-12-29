@@ -30,6 +30,7 @@ inline const QColor kWarning { 0xFB, 0xBF, 0x24 };
 
 QColor seatColor(GameKind kind, int seat);   // colour that represents a side in UI chrome
 QColor gameColor(GameKind kind);             // accent hue of each game
+QColor levelColor(int level);                // computer levels, from friendly green to violet
 QColor withAlpha(const QColor& c, int alpha);
 QColor mix(const QColor& a, const QColor& b, qreal t);
 
@@ -43,8 +44,12 @@ QFont symbolFont(qreal pixelSize); // font with chess glyphs
 void paintShadow(QPainter& p, const QRectF& r, qreal radius, int spread = 14, int alpha = 70);
 void paintCard(QPainter& p, const QRectF& r, qreal radius, const QColor& fill, const QColor& border = kBorder);
 
-// Background used behind every page (gradient + soft colour glows).
-void paintBackdrop(QPainter& p, const QRectF& r);
+// Background used behind every page: gradient, soft colour glows and a hint of stars. `style` is the
+// player's choice (0..kBackdrops-1); `tint` is the mood of the current screen.
+constexpr int kBackdrops = 6;
+void paintBackdrop(QPainter& p, const QRectF& r, int style = 0, const QColor& tint = {});
+void paintBackdropGlow(QPainter& p, const QRectF& r, int style); // stronger colours for a small swatch
+QString backdropName(int style);
 
 // Application logo (rounded gradient tile with a stylised "P" made of game pieces).
 void paintLogo(QPainter& p, const QRectF& r);

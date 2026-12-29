@@ -7,10 +7,13 @@
 #include "widgets/CardThemePicker.h"
 #include "widgets/Controls.h"
 #include "widgets/Effects.h"
+#include "widgets/TileGrid.h"
 
 #include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSlider>
@@ -29,12 +32,14 @@ QWidget* settingRow(const QString& title, const QString& description, QWidget* c
     l->setSpacing(16);
     auto* texts = new QVBoxLayout;
     texts->setSpacing(2);
+    texts->addStretch(); // title and description stay together next to a tall control
     texts->addWidget(makeLabel(title, QStringLiteral("h3")));
     if (!description.isEmpty()) {
         auto* d = makeLabel(description, QStringLiteral("muted"));
         d->setWordWrap(true);
         texts->addWidget(d);
     }
+    texts->addStretch();
     l->addLayout(texts, 1);
     l->addWidget(control, 0, Qt::AlignVCenter);
     return w;
@@ -81,6 +86,28 @@ SettingsPage::SettingsPage(QWidget* parent)
     m_animation->addOption(tr("Fast"), 2);
     m_animation->setFixedWidth(300);
     body->addWidget(settingRow(tr("Animations"), tr("Piece movement, page transitions and effects."), m_animation));
+    m_backdrop = new TileGrid(theme::kBackdrops, 46, 8);
+    m_backdrop->setCount(theme::kBackdrops);
+    m_backdrop->setFixedWidth(430);
+    m_backdrop->setPainter([](QPainter& p, const TileGrid::Tile& tile) {
+        const QRectF r = tile.rect.adjusted(2, 2, -2, -2);
+        QPainterPath shape;
+        shape.addRoundedRect(r, 10, 10);
+        p.save();
+        p.setClipPath(shape);
+        theme::paintBackdrop(p, r, tile.index);
+        theme::paintBackdropGlow(p, r, tile.index); // small swatches need a little more light
+        p.restore();
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(tile.current ? theme::kAccent : QColor(255, 255, 255, tile.hovered ? 120 : 46), tile.current ? 2.2 : 1));
+        p.drawPath(shape);
+    });
+    m_backdrop->setToolTips([](int index) { return theme::backdropName(index); });
+    connect(m_backdrop, &TileGrid::chosen, this, [this](int style) {
+        m_backdrop->setCurrent(style);
+        app().setBackdrop(style);
+    });
+    body->addWidget(settingRow(tr("Background"), tr("The mood of the whole app."), m_backdrop));
     m_cardTheme = new CardThemePicker;
     body->addWidget(settingRow(tr("Playing cards"), tr("The look of the deck in Spades: faces and backs."), m_cardTheme));
 
@@ -113,6 +140,15 @@ SettingsPage::SettingsPage(QWidget* parent)
     body->addWidget(settingRow(tr("Music style"), tr("Follow the game you are playing, or keep one style everywhere."), m_musicStyle));
 
     layout->addWidget(section(tr("Gameplay"), body));
+    m_coach = new ToggleSwitch;
+    body->addWidget(settingRow(tr("Coach"),
+                               tr("In games against the computer: shows who is ahead, comments on your moves and asks before a big "
+                                  "mistake. Such games are not rated."),
+                               m_coach));
+    connect(m_coach, &QAbstractButton::toggled, this, [this](bool on) {
+        if (!m_loading)
+            app().setCoachEnabled(on);
+    });
     m_hints = new ToggleSwitch;
     body->addWidget(settingRow(tr("Show legal moves"), tr("Highlight where pieces can move on your turn."), m_hints));
     m_confirmResign = new ToggleSwitch;
@@ -221,6 +257,8 @@ void SettingsPage::refresh()
     m_music->setChecked(app().musicEnabled());
     m_musicVolume->setValue(app().musicVolume());
     m_musicStyle->selectData(app().musicStyle());
+    m_backdrop->setCurrent(app().backdrop());
+    m_coach->setChecked(app().coachEnabled());
     m_hints->setChecked(app().showLegalHints());
     m_confirmResign->setChecked(app().confirmResign());
     m_dataPath->setText(app().dataDir());

@@ -52,9 +52,16 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    // Where a flight starts or ends. The table may get its final size while cards are in the air, so
+    // the points are only worked out when they are painted.
+    struct Spot {
+        enum Place { Free, Deck, Discard, OwnHand, Seat };
+        Place place = Free;
+        QPointF offset; // from the place; the position itself when it is free
+    };
     struct Flight {
         int code = -1; // uno card code, -1 = face down
-        QPointF from, to;
+        Spot from, to;
         qreal fromAngle = 0, toAngle = 0;
         qreal fromScale = 1, toScale = 1;
         qint64 start = 0;
@@ -87,7 +94,7 @@ private:
     qreal pace() const;
     void onUpdated(const std::vector<uno::Event>& events);
     void resetVisuals();
-    void startTimer(bool fast);
+    void wake(); // something moves: full frames until the table has settled
     void tick();
 
     int relative(int seat) const; // 0 = the local player
@@ -96,6 +103,9 @@ private:
     QPointF discardPoint() const;
     QPointF deckPoint() const;
     QPointF handTarget() const;
+    QPointF seatTarget(int seat) const; // where the cards of another player lie
+    QRectF handBounds() const;          // our fan with its glow, wherever the mouse is
+    QPointF pointOf(const Spot& spot, int seat) const;
     std::vector<Placed> handLayout() const;
     std::vector<int> sortedHand() const; // display order of the view's hand
     int handIndexAt(const QPointF& pos) const;
@@ -131,6 +141,8 @@ private:
     qint64 m_clickedAt = -1;
     QElapsedTimer m_clock;
     QTimer* m_timer = nullptr;
+    bool m_idle = false; // nothing moves but the glow around what can be played
+    int m_idleArea = 0;
     QPixmap m_background;
     quint32 m_rng = 0x2545F491u;
 };

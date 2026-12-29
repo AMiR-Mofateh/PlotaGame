@@ -609,6 +609,8 @@ PlayerView Game::view(int seat) const
     v.roundPoints = m_roundPoints;
     v.unoCalled = m_uno;
     v.lacks = m_lacks;
+    for (const Card& c : m_discard)
+        ++v.seen[size_t(c.code())];
     return v;
 }
 
@@ -698,21 +700,323 @@ double rateCard(const PlayerView& v, int index, int level, int optionCount, Rand
 
 double unoCallChance(int level)
 {
-    static constexpr double kChance[4] = { 0.7, 0.92, 1.0, 1.0 };
-    return kChance[std::clamp(level, 0, 3)];
+    static constexpr double kChance[5] = { 0.7, 0.92, 1.0, 1.0, 1.0 };
+    return kChance[std::clamp(level, 0, 4)];
+}
+
+// ---------------------------------------------------------------- simulation
+
+// A light copy of the round for playing it out quickly: card codes in plain arrays.
+struct FastRound {
+    static constexpr int kMaxHand = 96;
+    int players = 2;
+    int current = 0;
+    int direction = 1;
+    int color = NoColor;
+    int topValue = Zero;
+    int pending = 0;
+    bool stacking = false;
+    std::array<std::array<uint8_t, kMaxHand>, kMaxPlayers> hand {};
+    std::array<int, kMaxPlayers> count {};
+    std::array<uint8_t, kDeckSize> pile {};
+    int pileCount = 0;
+
+    static int colorOf(uint8_t code) { return code >> 4; }
+    static int valueOf(uint8_t code) { return code & 15; }
+
+    int neighbour(int from, int steps) const { return ((from + direction * steps) % players + players) % players; }
+
+    bool playable(int p, uint8_t code) const
+    {
+        const int value = valueOf(code);
+        if (pending > 0) {
+            if (!stacking)
+                return false;
+            return value == WildDrawFour || (value == DrawTwo && topValue == DrawTwo);
+        }
+        if (value == Wild)
+            return true;
+        if (value == WildDrawFour) {
+            if (color == NoColor)
+                return true;
+            for (int i = 0; i < count[size_t(p)]; ++i)
+                if (colorOf(hand[size_t(p)][size_t(i)]) == color)
+                    return false;
+            return true;
+        }
+        return color == NoColor || colorOf(code) == color || value == topValue;
+    }
+
+    void draw(int p, int n)
+    {
+        for (; n > 0 && pileCount > 0 && count[size_t(p)] < kMaxHand; --n)
+            hand[size_t(p)][size_t(count[size_t(p)]++)] = pile[size_t(--pileCount)];
+    }
+
+    // Colour a player with this hand would rather continue in.
+    int favourite(int p) const
+    {
+        int n[5] = {};
+        for (int i = 0; i < count[size_t(p)]; ++i)
+            ++n[std::min(4, colorOf(hand[size_t(p)][size_t(i)]))];
+        int best = 0;
+        for (int c = 1; c < kColors; ++c)
+            if (n[c] > n[best])
+                best = c;
+        return best;
+    }
+
+    // Puts a card down and applies its effect; the turn moves on.
+    void put(int p, int index, int chosen)
+    {
+        const uint8_t code = hand[size_t(p)][size_t(index)];
+        hand[size_t(p)][size_t(index)] = hand[size_t(p)][size_t(--count[size_t(p)])];
+        const int value = valueOf(code);
+        topValue = value;
+        color = value >= Wild ? chosen : colorOf(code);
+        int steps = 1;
+        if (value == Skip) {
+            steps = 2;
+        } else if (value == Reverse) {
+            direction = -direction;
+            steps = players == 2 ? 2 : 1;
+        } else if (value == DrawTwo || value == WildDrawFour) {
+            const int amount = value == DrawTwo ? 2 : 4;
+            if (stacking) {
+                pending += amount;
+            } else {
+                draw(neighbour(p, 1), amount);
+                steps = 2;
+            }
+        }
+        current = neighbour(p, steps);
+    }
+
+    // One ordinary turn by habit. Returns true when the player went out.
+    bool turn(Random& rng)
+    {
+        const int p = current;
+        int best = -1;
+        double bestScore = -1e9;
+        const int next = neighbour(p, 1);
+        const bool danger = count[size_t(next)] <= 2;
+        for (int pass = 0; pass < 2 && best < 0; ++pass) {
+            const int from = pass == 0 ? 0 : count[size_t(p)] - 1;
+            for (int i = from; i < count[size_t(p)]; ++i) {
+                const uint8_t code = hand[size_t(p)][size_t(i)];
+                if (!playable(p, code))
+                    continue;
+                const int value = valueOf(code);
+                double score = rng.next() * 2.0;
+                if (value >= Wild) {
+                    score += value == WildDrawFour && danger ? 14.0 : -4.0;
+                    if (count[size_t(p)] <= 3)
+                        score += 7.0;
+                } else {
+                    int same = 0;
+                    for (int j = 0; j < count[size_t(p)]; ++j)
+                        same += colorOf(hand[size_t(p)][size_t(j)]) == colorOf(code) ? 1 : 0;
+                    score += same * 1.2 + (value >= Skip ? 1.6 + (danger ? 9.0 : 0.0) : value * 0.08);
+                }
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            if (best >= 0)
+                break;
+            if (pass == 0) {
+                if (pending > 0) {
+                    draw(p, pending);
+                    pending = 0;
+                    current = next;
+                    return false;
+                }
+                if (pileCount == 0)
+                    break;
+                draw(p, 1);
+            }
+        }
+        if (best < 0) {
+            current = next;
+            return false;
+        }
+        put(p, best, favourite(p));
+        return count[size_t(p)] == 0;
+    }
+
+    int points(int p) const
+    {
+        int sum = 0;
+        for (int i = 0; i < count[size_t(p)]; ++i) {
+            const int value = valueOf(hand[size_t(p)][size_t(i)]);
+            sum += value >= Wild ? 50 : (value >= Skip ? 20 : value);
+        }
+        return sum;
+    }
+};
+
+// Deals the cards nobody has shown yet to the other players and the draw pile.
+bool dealUnseen(const PlayerView& v, FastRound& r, Random& rng)
+{
+    std::array<int, 80> left {};
+    for (const Card& c : standardDeck())
+        ++left[size_t(c.code())];
+    for (const Card& c : v.hand)
+        --left[size_t(c.code())];
+    bool haveDiscards = false;
+    for (size_t i = 0; i < left.size(); ++i) {
+        left[i] -= v.seen[i];
+        haveDiscards |= v.seen[i] > 0;
+    }
+    if (!haveDiscards)
+        --left[size_t(v.top.code())];
+    std::array<uint8_t, kDeckSize> pool {};
+    int n = 0;
+    for (size_t i = 0; i < left.size(); ++i)
+        for (int k = 0; k < left[i] && n < kDeckSize; ++k)
+            pool[size_t(n++)] = uint8_t(i);
+    for (int i = n - 1; i > 0; --i)
+        std::swap(pool[size_t(i)], pool[size_t(rng.next() * (i + 1))]);
+
+    r = FastRound();
+    r.players = v.players;
+    r.current = v.current;
+    r.direction = v.direction;
+    r.color = v.activeColor;
+    r.topValue = v.top.value;
+    r.pending = v.pendingDraw;
+    r.stacking = v.rules.stacking;
+    for (const Card& c : v.hand)
+        r.hand[size_t(v.seat)][size_t(r.count[size_t(v.seat)]++)] = uint8_t(c.code());
+    for (int p = 0; p < v.players; ++p) {
+        if (p == v.seat)
+            continue;
+        const int lacks = p < int(v.lacks.size()) ? v.lacks[size_t(p)] : 0;
+        for (int need = v.handCounts[size_t(p)]; need > 0; --need) {
+            if (n == 0)
+                return false;
+            // Skip over colours this player is known not to hold.
+            int pick = n - 1;
+            while (pick > 0 && FastRound::colorOf(pool[size_t(pick)]) < kColors && ((lacks >> FastRound::colorOf(pool[size_t(pick)])) & 1))
+                --pick;
+            r.hand[size_t(p)][size_t(r.count[size_t(p)]++)] = pool[size_t(pick)];
+            pool[size_t(pick)] = pool[size_t(--n)];
+        }
+    }
+    r.pileCount = n;
+    std::copy(pool.begin(), pool.begin() + n, r.pile.begin());
+    return true;
+}
+
+Decision simulate(const PlayerView& v, int worlds, uint64_t seed, const std::vector<int>& options, const Decision& habit)
+{
+    struct Option {
+        Decision decision;
+        double total = 0.0;
+    };
+    std::vector<Option> list;
+    auto add = [&](Decision::Kind kind, int index, int color) {
+        Decision d;
+        d.kind = kind;
+        d.index = index;
+        d.color = color;
+        list.push_back({ d, 0.0 });
+    };
+    std::array<bool, 80> known {};
+    bool onlyWild = true;
+    for (int i : options) {
+        const Card c = v.hand[size_t(i)];
+        if (known[size_t(c.code())])
+            continue;
+        known[size_t(c.code())] = true;
+        onlyWild &= c.isWild();
+        if (c.isWild()) {
+            std::array<int, kColors> n {};
+            for (const Card& h : v.hand)
+                if (!h.isWild())
+                    ++n[size_t(h.color)];
+            for (int color = 0; color < kColors; ++color)
+                if (n[size_t(color)] > 0 || int(v.hand.size()) <= 2 || color == habit.color)
+                    add(Decision::Play, i, color);
+        } else {
+            add(Decision::Play, i, NoColor);
+        }
+    }
+    if (v.phase == Phase::Drawn)
+        add(Decision::Pass, -1, NoColor);
+    else if (onlyWild || v.pendingDraw > 0)
+        add(Decision::Draw, -1, NoColor); // keeping a strong card for later can be better
+    if (list.size() <= 1)
+        return habit;
+
+    Random deal { seed ^ 0xD1B54A32D192ED03ull };
+    for (int w = 0; w < worlds; ++w) {
+        FastRound base;
+        if (!dealUnseen(v, base, deal))
+            return habit;
+        const uint64_t playSeed = splitmix(deal.state);
+        for (Option& o : list) {
+            FastRound r = base;
+            Random rng { playSeed };
+            bool out = false;
+            const int me = v.seat;
+            if (o.decision.kind == Decision::Play) {
+                const uint8_t code = uint8_t(v.hand[size_t(o.decision.index)].code());
+                int index = 0;
+                while (index < r.count[size_t(me)] && r.hand[size_t(me)][size_t(index)] != code)
+                    ++index;
+                r.put(me, index, o.decision.color == NoColor ? r.favourite(me) : o.decision.color);
+                out = r.count[size_t(me)] == 0;
+            } else if (o.decision.kind == Decision::Pass) {
+                r.current = r.neighbour(me, 1);
+            } else if (r.pending > 0) {
+                r.draw(me, r.pending);
+                r.pending = 0;
+                r.current = r.neighbour(me, 1);
+            } else {
+                r.draw(me, 1);
+                const int last = r.count[size_t(me)] - 1;
+                const uint8_t code = r.hand[size_t(me)][size_t(last)];
+                if (r.playable(me, code) && FastRound::valueOf(code) < Wild)
+                    r.put(me, last, NoColor);
+                else
+                    r.current = r.neighbour(me, 1);
+            }
+            int winner = out ? me : -1;
+            for (int t = 0; t < 250 && winner < 0; ++t) {
+                const int p = r.current;
+                if (r.turn(rng))
+                    winner = p;
+            }
+            if (winner == me) {
+                int points = 0;
+                for (int p = 0; p < r.players; ++p)
+                    points += r.points(p);
+                o.total += 100.0 + 0.4 * points;
+            } else {
+                o.total -= 0.3 * r.points(me);
+            }
+        }
+    }
+    const Option* best = &list.front();
+    for (const Option& o : list)
+        if (o.total > best->total + 1e-9)
+            best = &o;
+    return best->decision;
 }
 
 } // namespace
 
 double catchChance(int level)
 {
-    static constexpr double kChance[4] = { 0.25, 0.55, 0.8, 0.95 };
-    return kChance[std::clamp(level, 0, 3)];
+    static constexpr double kChance[5] = { 0.25, 0.55, 0.8, 0.95, 1.0 };
+    return kChance[std::clamp(level, 0, 4)];
 }
 
 Decision decide(const PlayerView& v, int level, uint64_t seed)
 {
-    level = std::clamp(level, 0, 3);
+    level = std::clamp(level, 0, 4);
     Random rng { seed * 0x9E3779B97F4A7C15ull + 0x632BE59BD9B4E019ull };
     Decision d;
     if (!v.myTurn())
@@ -742,7 +1046,9 @@ Decision decide(const PlayerView& v, int level, uint64_t seed)
     }
     if (v.hand[size_t(d.index)].isWild())
         d.color = bestColor(v, d.index, level, rng);
-    if (v.hand.size() == 2)
+    if (level >= kThinkingLevel)
+        d = simulate(v, level == 3 ? 300 : 2500, seed, options, d);
+    if (d.kind == Decision::Play && v.hand.size() == 2)
         d.callUno = rng.next() < unoCallChance(level);
     return d;
 }

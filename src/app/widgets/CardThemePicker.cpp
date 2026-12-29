@@ -7,6 +7,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 
+#include <algorithm>
+
 namespace plota {
 
 namespace {
@@ -38,9 +40,10 @@ void CardThemePicker::setTheme(int theme)
 
 QRectF CardThemePicker::slot(int theme) const
 {
-    // Keep the visual order left to right in both layout directions.
+    // The slots shrink a little when the dialog is narrower than all of them side by side.
+    const qreal width = std::min(kSlotWidth, (this->width() - (cardart::kThemeCount - 1) * kGap) / cardart::kThemeCount);
     const int position = layoutDirection() == Qt::RightToLeft ? cardart::kThemeCount - 1 - theme : theme;
-    return QRectF(position * (kSlotWidth + kGap), 0, kSlotWidth, kSlotHeight);
+    return QRectF(position * (width + kGap), 0, width, kSlotHeight);
 }
 
 int CardThemePicker::themeAt(const QPointF& pos) const

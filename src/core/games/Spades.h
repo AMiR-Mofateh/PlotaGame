@@ -113,7 +113,8 @@ public:
                                        const std::array<int, 2>& scoreBefore, const std::array<int, 2>& bagsBefore);
 
     // AI for `player`; it only looks at that player's hand and public information.
-    // Levels: 0 easy, 1 medium (heuristics), 2 hard, 3 expert (Monte Carlo simulation).
+    // Levels: 0 easy, 1 medium (rules of thumb), 2 hard (simulated deals), 3 expert and 4 master
+    // (simulated bids as well, deals that fit the bids, and perfect play of the last tricks).
     static int chooseBid(const Spades& game, int player, int level, uint64_t seed);
     static int chooseCard(const Spades& game, int player, int level, uint64_t seed, const std::atomic<bool>* stop = nullptr);
     static double estimateTricks(uint64_t hand);
@@ -131,6 +132,7 @@ private:
     std::array<int, 2> m_score {};
     std::array<int, 2> m_bags {};
     std::array<uint8_t, 4> m_voids {};
+    std::array<uint64_t, 4> m_playedBy {}; // cards each player has shown this hand
     std::array<int, 4> m_lastTrick { -1, -1, -1, -1 };
     int m_lastWinner = -1;
     int m_lastLeader = -1;

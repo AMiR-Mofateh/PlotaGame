@@ -177,8 +177,8 @@ AuthPage::AuthPage(QWidget* parent)
     auto* headline = new QLabel(tr("Classic board games,\nreimagined."), hero);
     headline->setFont(theme::font(28, QFont::ExtraBold));
     heroLayout->addWidget(headline);
-    auto* tagline = makeLabel(tr("Eight beautifully crafted games, a smart AI with four difficulty levels, "
-                                 "local two-player matches and real-time multiplayer over your network."),
+    auto* tagline = makeLabel(tr("Twelve carefully made games, a computer opponent for every level of play, a coach that "
+                                 "explains your mistakes and multiplayer over your network."),
                               QStringLiteral("dim"), hero);
     tagline->setWordWrap(true);
     tagline->setMaximumWidth(520);
@@ -189,10 +189,10 @@ AuthPage::AuthPage(QWidget* parent)
         icons::Icon icon;
         const char* text;
     } features[] = {
-        { icons::Icon::Games, QT_TR_NOOP("Chess, Checkers, Othello, Connect Four, Gomoku and more") },
-        { icons::Icon::Robot, QT_TR_NOOP("Alpha-beta AI opponents from Easy to Expert") },
+        { icons::Icon::Games, QT_TR_NOOP("Chess, UNO, Spades, Minesweeper, Othello, Connect Four and more") },
+        { icons::Icon::Robot, QT_TR_NOOP("Five levels, from a relaxed Easy to the Master") },
+        { icons::Icon::Coach, QT_TR_NOOP("A coach, explained hints and a review of every game") },
         { icons::Icon::Lan, QT_TR_NOOP("Host or join LAN matches with chat and clocks") },
-        { icons::Icon::Trophy, QT_TR_NOOP("Ratings, statistics, leaderboard and replays") },
     };
     for (const auto& f : features) {
         auto* row = new QHBoxLayout;

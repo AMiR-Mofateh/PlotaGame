@@ -1,5 +1,7 @@
 #include "Theme.h"
 
+#include <QCoreApplication>
+#include <QImage>
 #include <QPainter>
 #include <QPainterPath>
 #include <QRadialGradient>
@@ -26,6 +28,7 @@ QColor seatColor(GameKind kind, int seat)
 {
     switch (kind) {
     case GameKind::TicTacToe: return seat == 0 ? QColor(0x22, 0xD3, 0xEE) : QColor(0xF4, 0x72, 0xB6);
+    case GameKind::UltimateTicTacToe: return seat == 0 ? QColor(0x38, 0xBD, 0xF8) : QColor(0xFB, 0x92, 0x3C);
     case GameKind::ConnectFour: return seat == 0 ? QColor(0xF4, 0x3F, 0x5E) : QColor(0xFB, 0xBF, 0x24);
     case GameKind::Othello:
     case GameKind::Gomoku:
@@ -62,8 +65,16 @@ QColor gameColor(GameKind kind)
     case GameKind::Minesweeper: return QColor(0x64, 0x74, 0x8B);
     case GameKind::Spades: return QColor(0x16, 0xA3, 0x4A);
     case GameKind::Uno: return QColor(0xE5, 0x38, 0x3B);
+    case GameKind::UltimateTicTacToe: return QColor(0x0E, 0xA5, 0xE9);
     }
     return kAccent;
+}
+
+QColor levelColor(int level)
+{
+    static const QColor kColors[kAiLevelCount] = { QColor(0x34, 0xD3, 0x99), QColor(0x60, 0xA5, 0xFA), QColor(0xF5, 0x9E, 0x0B),
+                                                   QColor(0xF4, 0x3F, 0x5E), QColor(0xA8, 0x55, 0xF7) };
+    return kColors[std::clamp(level, 0, kAiLevelCount - 1)];
 }
 
 QLinearGradient accentGradient(const QRectF& r)
@@ -115,22 +126,109 @@ void paintCard(QPainter& p, const QRectF& r, qreal radius, const QColor& fill, c
     p.restore();
 }
 
-void paintBackdrop(QPainter& p, const QRectF& r)
+namespace {
+
+struct BackdropStyle {
+    QColor top, bottom;
+    QColor glow1, glow2;
+};
+
+const BackdropStyle& backdropStyle(int style)
+{
+    static const BackdropStyle kStyles[kBackdrops] = {
+        { QColor(0x0B, 0x11, 0x24), QColor(0x07, 0x0B, 0x17), QColor(34, 211, 238, 38), QColor(139, 92, 246, 40) },  // Night
+        { QColor(0x08, 0x18, 0x1C), QColor(0x09, 0x0D, 0x1E), QColor(52, 211, 153, 46), QColor(129, 140, 248, 48) }, // Aurora
+        { QColor(0x1D, 0x10, 0x1D), QColor(0x0D, 0x09, 0x17), QColor(251, 146, 60, 44), QColor(236, 72, 153, 46) },  // Sunset
+        { QColor(0x0A, 0x18, 0x12), QColor(0x06, 0x0D, 0x0B), QColor(163, 230, 53, 26), QColor(16, 185, 129, 44) },  // Forest
+        { QColor(0x07, 0x1A, 0x2C), QColor(0x04, 0x0C, 0x18), QColor(56, 189, 248, 48), QColor(45, 212, 191, 40) },  // Ocean
+        { QColor(0x17, 0x19, 0x1F), QColor(0x0B, 0x0C, 0x0F), QColor(203, 213, 225, 20), QColor(100, 116, 139, 30) }, // Graphite
+    };
+    return kStyles[std::clamp(style, 0, kBackdrops - 1)];
+}
+
+} // namespace
+
+namespace {
+
+void paintBackdropColors(QPainter& p, const QRectF& r, const BackdropStyle& s, const QColor& tint)
 {
     QLinearGradient base(r.topLeft(), r.bottomRight());
-    base.setColorAt(0, QColor(0x0B, 0x11, 0x24));
-    base.setColorAt(1, QColor(0x07, 0x0B, 0x17));
+    base.setColorAt(0, s.top);
+    base.setColorAt(1, s.bottom);
     p.fillRect(r, base);
-
     const qreal size = std::max(r.width(), r.height());
-    QRadialGradient glow1(r.left() + r.width() * 0.12, r.top() + r.height() * 0.05, size * 0.55);
-    glow1.setColorAt(0, QColor(34, 211, 238, 38));
-    glow1.setColorAt(1, QColor(34, 211, 238, 0));
-    p.fillRect(r, glow1);
-    QRadialGradient glow2(r.right() - r.width() * 0.08, r.bottom() - r.height() * 0.05, size * 0.6);
-    glow2.setColorAt(0, QColor(139, 92, 246, 40));
-    glow2.setColorAt(1, QColor(139, 92, 246, 0));
-    p.fillRect(r, glow2);
+    auto glow = [&](qreal x, qreal y, qreal reach, const QColor& color) {
+        QRadialGradient g(r.left() + r.width() * x, r.top() + r.height() * y, size * reach);
+        g.setColorAt(0, color);
+        g.setColorAt(1, withAlpha(color, 0));
+        p.fillRect(r, g);
+    };
+    glow(0.12, 0.05, 0.55, s.glow1);
+    glow(0.92, 0.95, 0.6, s.glow2);
+    if (tint.isValid())
+        glow(0.45, 0.55, 0.5, withAlpha(tint, 38));
+}
+
+} // namespace
+
+void paintBackdrop(QPainter& p, const QRectF& r, int style, const QColor& tint)
+{
+    const BackdropStyle& s = backdropStyle(style);
+    p.save();
+    if (r.width() > 600) {
+        // The gradients are so soft that a small picture, smoothly enlarged, looks the same - and a
+        // change of mood costs next to nothing even on a 4K screen.
+        QImage small((r.size() / 5).toSize(), QImage::Format_RGB32);
+        QPainter sp(&small);
+        paintBackdropColors(sp, QRectF(small.rect()), s, tint);
+        sp.end();
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawImage(r, small);
+    } else {
+        paintBackdropColors(p, r, s, tint);
+    }
+
+    // A few faint stars, always in the same places.
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    uint32_t h = 0x2545F491u;
+    auto next = [&h] {
+        h ^= h << 13;
+        h ^= h >> 17;
+        h ^= h << 5;
+        return (h >> 8) / 16777216.0;
+    };
+    const int stars = std::clamp(int(r.width() * r.height() / 11000), 12, 260);
+    for (int i = 0; i < stars; ++i) {
+        const qreal x = r.left() + r.width() * next();
+        const qreal y = r.top() + r.height() * next();
+        const qreal radius = 0.4 + 0.8 * next() * next();
+        p.setBrush(QColor(255, 255, 255, int(10 + 46 * next())));
+        p.drawEllipse(QPointF(x, y), radius, radius);
+    }
+    p.restore();
+}
+
+void paintBackdropGlow(QPainter& p, const QRectF& r, int style)
+{
+    const BackdropStyle& s = backdropStyle(style);
+    QLinearGradient g(r.topLeft(), r.bottomRight());
+    g.setColorAt(0, withAlpha(s.glow1, 130));
+    g.setColorAt(0.5, withAlpha(mix(s.glow1, s.glow2, 0.5), 40));
+    g.setColorAt(1, withAlpha(s.glow2, 130));
+    p.fillRect(r, g);
+}
+
+QString backdropName(int style)
+{
+    switch (style) {
+    case 1: return QCoreApplication::translate("plota::Theme", "Aurora");
+    case 2: return QCoreApplication::translate("plota::Theme", "Sunset");
+    case 3: return QCoreApplication::translate("plota::Theme", "Forest");
+    case 4: return QCoreApplication::translate("plota::Theme", "Ocean");
+    case 5: return QCoreApplication::translate("plota::Theme", "Graphite");
+    default: return QCoreApplication::translate("plota::Theme", "Night");
+    }
 }
 
 void paintLogo(QPainter& p, const QRectF& r)
@@ -213,7 +311,7 @@ QLabel[role="success"] { color: #34D399; font-size: 9pt; }
 QLabel[role="badge"] { background: rgba(34,211,238,0.14); color: #67E8F9; border-radius: 9px; padding: 3px 10px; font-size: 9pt; font-weight: 700; }
 QLabel[role="code"] { font-family: "Consolas", "Courier New", monospace; font-size: 15pt; font-weight: 700; color: #FDE68A; background: rgba(251,191,36,0.10); border: 1px dashed rgba(251,191,36,0.45); border-radius: 10px; padding: 12px; }
 
-QFrame#Card, QWidget#Card { background: rgba(21,28,51,0.92); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; }
+QFrame#Card, QWidget#Card { background: rgba(24,31,54,0.80); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; }
 QFrame#Sidebar { background: rgba(8,12,24,0.72); border-right: 1px solid rgba(255,255,255,0.06); }
 QFrame#OverlayCard { background: #141B31; border: 1px solid rgba(255,255,255,0.10); border-radius: 18px; }
 QFrame#Divider { background: rgba(255,255,255,0.08); max-height: 1px; min-height: 1px; border: none; }
@@ -236,6 +334,7 @@ QPushButton[variant="link"]:hover { color: #67E8F9; text-decoration: underline; 
 QPushButton[variant="nav"] { text-align: left; padding: 11px 14px; border-radius: 11px; background: transparent; border: 1px solid transparent; color: #9AA5BD; font-weight: 600; font-size: 10.5pt; }
 QPushButton[variant="nav"]:hover { background: rgba(255,255,255,0.05); color: #E7ECF5; }
 QPushButton[variant="nav"]:checked { background: rgba(34,211,238,0.13); border: 1px solid rgba(34,211,238,0.25); color: #FFFFFF; }
+QPushButton[variant="nav"][rail="true"] { text-align: center; padding: 11px 0px; }
 QPushButton[variant="icon"] { padding: 8px; border-radius: 10px; min-width: 20px; }
 QPushButton[variant="chip"] { padding: 6px 12px; border-radius: 14px; font-size: 9pt; }
 QPushButton[variant="chip"]:checked { background: rgba(34,211,238,0.18); border-color: #22D3EE; color: white; }

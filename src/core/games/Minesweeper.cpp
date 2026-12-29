@@ -1,7 +1,6 @@
 #include "Minesweeper.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cstdlib>
 #include <utility>
 
@@ -13,6 +12,8 @@ constexpr MinesweeperLevel kLevels[kMinesweeperLevels] = {
     { "beginner", 9, 9, 10 },
     { "intermediate", 16, 16, 40 },
     { "expert", 30, 16, 99 },
+    { "master", 30, 20, 130 },
+    { "nightmare", 30, 24, 175 },
 };
 
 uint64_t nextRandom(uint64_t& state)
@@ -23,192 +24,16 @@ uint64_t nextRandom(uint64_t& state)
     return z ^ (z >> 31);
 }
 
-// Deduction engine over a partially known field. Cells are -1 (unknown), 0 (safe) or 1 (mine);
-// revealed cells carry their number and act as constraints. Every rule is sound, so anything it
-// concludes is guaranteed by the visible information.
-class Solver {
-public:
-    Solver(int cols, int rows, int mines, const std::vector<std::array<int16_t, 8>>& nb, const std::vector<uint8_t>& nbCount)
-        : known(size_t(cols * rows), -1)
-        , number(size_t(cols * rows), -1)
-        , unknownCount(cols * rows)
-        , m_cols(cols)
-        , m_rows(rows)
-        , m_mines(mines)
-        , m_nb(nb)
-        , m_nbCount(nbCount)
-    {
-    }
-
-    bool set(int cell, int8_t value)
-    {
-        if (known[cell] != -1)
-            return false;
-        known[cell] = value;
-        --unknownCount;
-        if (value == 1)
-            ++knownMines;
-        return true;
-    }
-
-    void solve()
-    {
-        for (;;) {
-            collectConstraints();
-            if (singles())
-                continue;
-            if (pairs())
-                continue;
-            if (global())
-                continue;
-            break;
-        }
-    }
-
-    std::vector<int8_t> known;
-    std::vector<int8_t> number;
-    int knownMines = 0;
-    int unknownCount = 0;
-
-    int unknownAround(int c, int16_t* out, int& remaining) const
-    {
-        int n = 0;
-        int mines = 0;
-        for (int k = 0; k < m_nbCount[c]; ++k) {
-            const int x = m_nb[c][k];
-            if (known[x] == -1)
-                out[n++] = int16_t(x);
-            else if (known[x] == 1)
-                ++mines;
-        }
-        remaining = number[c] - mines;
-        return n;
-    }
-
-private:
-    void collectConstraints()
-    {
-        m_constraints.clear();
-        const int cells = m_cols * m_rows;
-        for (int c = 0; c < cells; ++c) {
-            if (number[c] < 0)
-                continue;
-            for (int k = 0; k < m_nbCount[c]; ++k) {
-                if (known[m_nb[c][k]] == -1) {
-                    m_constraints.push_back(c);
-                    break;
-                }
-            }
-        }
-    }
-
-    bool singles()
-    {
-        bool progress = false;
-        for (int c : m_constraints) {
-            int16_t u[8];
-            int remaining = 0;
-            const int n = unknownAround(c, u, remaining);
-            if (n == 0)
-                continue;
-            if (remaining == 0) {
-                for (int i = 0; i < n; ++i)
-                    progress |= set(u[i], 0);
-            } else if (remaining == n) {
-                for (int i = 0; i < n; ++i)
-                    progress |= set(u[i], 1);
-            }
-        }
-        return progress;
-    }
-
-    bool pairs()
-    {
-        bool progress = false;
-        for (int a : m_constraints) {
-            int16_t ua[8];
-            int ra = 0;
-            const int na = unknownAround(a, ua, ra);
-            if (na == 0)
-                continue;
-            const int ac = a % m_cols;
-            const int ar = a / m_cols;
-            for (int dr = -2; dr <= 2; ++dr) {
-                for (int dc = -2; dc <= 2; ++dc) {
-                    if (dr == 0 && dc == 0)
-                        continue;
-                    const int bc = ac + dc;
-                    const int br = ar + dr;
-                    if (bc < 0 || br < 0 || bc >= m_cols || br >= m_rows)
-                        continue;
-                    const int b = br * m_cols + bc;
-                    if (number[b] < 0)
-                        continue;
-                    int16_t ub[8];
-                    int rb = 0;
-                    const int nbn = unknownAround(b, ub, rb);
-                    if (nbn == 0)
-                        continue;
-                    int16_t onlyA[8];
-                    int16_t onlyB[8];
-                    int nA = 0;
-                    int nB = 0;
-                    int common = 0;
-                    for (int i = 0; i < na; ++i) {
-                        if (std::find(ub, ub + nbn, ua[i]) != ub + nbn)
-                            ++common;
-                        else
-                            onlyA[nA++] = ua[i];
-                    }
-                    if (common == 0)
-                        continue;
-                    for (int j = 0; j < nbn; ++j)
-                        if (std::find(ua, ua + na, ub[j]) == ua + na)
-                            onlyB[nB++] = ub[j];
-                    if (nA + nB == 0)
-                        continue;
-                    // mines(onlyB) - mines(onlyA) = rb - ra
-                    const int d = rb - ra;
-                    if (d == nB) {
-                        for (int i = 0; i < nB; ++i)
-                            progress |= set(onlyB[i], 1);
-                        for (int i = 0; i < nA; ++i)
-                            progress |= set(onlyA[i], 0);
-                    } else if (-d == nA) {
-                        for (int i = 0; i < nA; ++i)
-                            progress |= set(onlyA[i], 1);
-                        for (int i = 0; i < nB; ++i)
-                            progress |= set(onlyB[i], 0);
-                    }
-                }
-            }
-        }
-        return progress;
-    }
-
-    bool global()
-    {
-        if (unknownCount == 0)
-            return false;
-        const int remaining = m_mines - knownMines;
-        if (remaining != 0 && remaining != unknownCount)
-            return false;
-        const int8_t value = remaining == 0 ? 0 : 1;
-        bool progress = false;
-        const int cells = m_cols * m_rows;
-        for (int c = 0; c < cells; ++c)
-            if (known[c] == -1)
-                progress |= set(c, value);
-        return progress;
-    }
-
-    int m_cols;
-    int m_rows;
-    int m_mines;
-    const std::vector<std::array<int16_t, 8>>& m_nb;
-    const std::vector<uint8_t>& m_nbCount;
-    std::vector<int> m_constraints;
-};
+MinesweeperSetup simpleSetup(int cols, int rows, int mines, uint64_t seed, bool noGuess)
+{
+    MinesweeperSetup s;
+    s.cols = cols;
+    s.rows = rows;
+    s.mines = mines;
+    s.seed = seed;
+    s.noGuess = noGuess;
+    return s;
+}
 
 } // namespace
 
@@ -218,44 +43,41 @@ const MinesweeperLevel& minesweeperLevel(int index)
 }
 
 Minesweeper::Minesweeper(int cols, int rows, int mines, uint64_t seed, bool noGuess)
-    : m_cols(std::clamp(cols, 2, 60))
-    , m_rows(std::clamp(rows, 2, 40))
-    , m_mines(0)
-    , m_seed(seed)
-    , m_noGuess(noGuess)
+    : Minesweeper(simpleSetup(cols, rows, mines, seed, noGuess))
 {
-    const int cells = m_cols * m_rows;
-    m_mines = std::clamp(mines, 1, cells - 1);
-    m_mine.assign(size_t(cells), 0);
-    m_adjacent.assign(size_t(cells), 0);
-    m_revealed.assign(size_t(cells), 0);
-    m_flagged.assign(size_t(cells), 0);
-    m_nb.assign(size_t(cells), {});
-    m_nbCount.assign(size_t(cells), 0);
-    for (int c = 0; c < cells; ++c) {
-        const int col = colOf(c);
-        const int row = rowOf(c);
-        for (int dr = -1; dr <= 1; ++dr)
-            for (int dc = -1; dc <= 1; ++dc)
-                if ((dr || dc) && contains(col + dc, row + dr))
-                    m_nb[c][m_nbCount[c]++] = int16_t(index(col + dc, row + dr));
-    }
+}
+
+Minesweeper::Minesweeper(const MinesweeperSetup& setup)
+    : m_setup(setup)
+    , m_topology(std::clamp(setup.cols, 2, 60), std::clamp(setup.rows, 2, 40), setup.shape)
+{
+    const size_t cells = size_t(cellCount());
+    m_mines = std::clamp(setup.mines, 1, m_topology.validCount - 1);
+    m_livesLeft = std::max(1, setup.lives);
+    m_mine.assign(cells, 0);
+    m_adjacent.assign(cells, 0);
+    m_revealed.assign(cells, 0);
+    m_flagged.assign(cells, 0);
+    m_blown.assign(cells, 0);
 }
 
 int Minesweeper::neighbours(int cell, std::array<int, 8>& out) const
 {
-    for (int k = 0; k < m_nbCount[cell]; ++k)
-        out[k] = m_nb[cell][k];
-    return m_nbCount[cell];
+    const int n = m_topology.nbCount[size_t(cell)];
+    for (int k = 0; k < n; ++k)
+        out[size_t(k)] = m_topology.nb[size_t(cell)][size_t(k)];
+    return n;
 }
 
 int Minesweeper::flaggedNeighbours(int cell) const
 {
     int n = 0;
-    for (int k = 0; k < m_nbCount[cell]; ++k)
-        n += m_flagged[m_nb[cell][k]];
+    for (int k = 0; k < m_topology.nbCount[size_t(cell)]; ++k)
+        n += m_flagged[size_t(m_topology.nb[size_t(cell)][size_t(k)])];
     return n;
 }
+
+// ------------------------------------------------------------------ laying the mines
 
 void Minesweeper::placeMines(int safeCell, uint64_t& rng)
 {
@@ -266,12 +88,12 @@ void Minesweeper::placeMines(int safeCell, uint64_t& rng)
     std::vector<int> pool;
     pool.reserve(size_t(cells));
     for (int c = 0; c < cells; ++c)
-        if (std::abs(colOf(c) - sc) > 1 || std::abs(rowOf(c) - sr) > 1)
+        if (isPlayable(c) && (std::abs(colOf(c) - sc) > 1 || std::abs(rowOf(c) - sr) > 1))
             pool.push_back(c);
     if (int(pool.size()) < m_mines) { // very dense custom field: only the clicked cell is protected
         pool.clear();
         for (int c = 0; c < cells; ++c)
-            if (c != safeCell)
+            if (isPlayable(c) && c != safeCell)
                 pool.push_back(c);
     }
     for (int i = 0; i < m_mines; ++i) {
@@ -283,12 +105,11 @@ void Minesweeper::placeMines(int safeCell, uint64_t& rng)
 
 void Minesweeper::computeNumbers()
 {
-    const int cells = cellCount();
-    for (int c = 0; c < cells; ++c) {
+    for (int c = 0; c < cellCount(); ++c) {
         int n = 0;
-        for (int k = 0; k < m_nbCount[c]; ++k)
-            n += m_mine[m_nb[c][k]];
-        m_adjacent[c] = uint8_t(n);
+        for (int k = 0; k < m_topology.nbCount[size_t(c)]; ++k)
+            n += m_mine[size_t(m_topology.nb[size_t(c)][size_t(k)])];
+        m_adjacent[size_t(c)] = uint8_t(n);
     }
 }
 
@@ -299,125 +120,285 @@ void Minesweeper::computeThreeBV()
     std::vector<int> queue;
     int count = 0;
     for (int c = 0; c < cells; ++c) {
-        if (m_mine[c] || m_adjacent[c] != 0 || mark[c])
+        if (!isPlayable(c) || m_mine[size_t(c)] || m_adjacent[size_t(c)] != 0 || mark[size_t(c)])
             continue;
         ++count;
         queue.assign(1, c);
-        mark[c] = 1;
+        mark[size_t(c)] = 1;
         for (size_t q = 0; q < queue.size(); ++q) {
             const int x = queue[q];
-            if (m_adjacent[x] != 0)
+            if (m_adjacent[size_t(x)] != 0)
                 continue;
-            for (int k = 0; k < m_nbCount[x]; ++k) {
-                const int y = m_nb[x][k];
-                if (!mark[y] && !m_mine[y]) {
-                    mark[y] = 1;
+            for (int k = 0; k < m_topology.nbCount[size_t(x)]; ++k) {
+                const int y = m_topology.nb[size_t(x)][size_t(k)];
+                if (!mark[size_t(y)] && !m_mine[size_t(y)]) {
+                    mark[size_t(y)] = 1;
                     queue.push_back(y);
                 }
             }
         }
     }
     for (int c = 0; c < cells; ++c)
-        if (!m_mine[c] && !mark[c])
+        if (isPlayable(c) && !m_mine[size_t(c)] && !mark[size_t(c)])
             ++count;
     m_threeBV = count;
 }
 
+void Minesweeper::moveMine(int from, int to, MineSolver* solver)
+{
+    for (const auto& [cell, delta] : { std::pair { from, -1 }, std::pair { to, 1 } }) {
+        m_mine[size_t(cell)] = delta > 0 ? 1 : 0;
+        for (int k = 0; k < m_topology.nbCount[size_t(cell)]; ++k) {
+            const int n = m_topology.nb[size_t(cell)][size_t(k)];
+            m_adjacent[size_t(n)] = uint8_t(m_adjacent[size_t(n)] + delta);
+            if (solver)
+                solver->adjust(n, delta);
+        }
+    }
+}
+
+void Minesweeper::openInSolver(MineSolver& solver, int cell) const
+{
+    std::vector<int> queue { cell };
+    for (size_t q = 0; q < queue.size(); ++q) {
+        const int c = queue[q];
+        if (solver.numberAt(c) >= 0)
+            continue;
+        solver.reveal(c, m_adjacent[size_t(c)]);
+        if (m_adjacent[size_t(c)] != 0)
+            continue;
+        for (int k = 0; k < m_topology.nbCount[size_t(c)]; ++k)
+            if (solver.numberAt(m_topology.nb[size_t(c)][size_t(k)]) < 0)
+                queue.push_back(m_topology.nb[size_t(c)][size_t(k)]);
+    }
+}
+
+// Lets the solver play on from its current knowledge; true when every safe cell gets opened.
+bool Minesweeper::clearByLogic(MineSolver& solver, MineRule limit, Rating& rating) const
+{
+    for (;;) {
+        const MineRule used = solver.advance(limit);
+        if (used == MineRule::None)
+            break;
+        if (used == MineRule::Pair)
+            ++rating.pairSteps;
+        else if (used > MineRule::Pair)
+            ++rating.chainSteps;
+        for (int c : solver.takeSafe())
+            openInSolver(solver, c);
+    }
+    return solver.unknownCount() == 0;
+}
+
+// Moves mines around wherever the solver gets stuck until the whole field can be cleared by logic.
+bool Minesweeper::repair(int safeCell, MineRule limit, uint64_t& rng, Rating& rating)
+{
+    MineSolver solver(m_topology, m_mines);
+    auto restart = [&] {
+        solver.reset();
+        rating = Rating();
+        openInSolver(solver, safeCell);
+        return clearByLogic(solver, limit, rating);
+    };
+    if (restart())
+        return true;
+    const int cells = cellCount();
+    std::vector<int> numbers;
+    std::vector<int> seaMines;
+    std::vector<int> seaSafe;
+    for (int round = 0; round < 700; ++round) {
+        // Stuck: pick a hidden cell at the border of the open area and flip what it holds by
+        // trading with a cell nobody can see yet.
+        numbers.clear();
+        seaMines.clear();
+        seaSafe.clear();
+        for (int c = 0; c < cells; ++c) {
+            if (solver.numberAt(c) >= 0) {
+                if (solver.hiddenAround(c) > 0)
+                    numbers.push_back(c);
+                continue;
+            }
+            if (solver.known(c) != -1)
+                continue;
+            bool visible = false;
+            for (int k = 0; k < m_topology.nbCount[size_t(c)] && !visible; ++k)
+                visible = solver.numberAt(m_topology.nb[size_t(c)][size_t(k)]) >= 0;
+            if (!visible)
+                (m_mine[size_t(c)] ? seaMines : seaSafe).push_back(c);
+        }
+        int border = -1;
+        if (!numbers.empty()) {
+            const int number = numbers[size_t(nextRandom(rng) % numbers.size())];
+            int hidden[8];
+            int n = 0;
+            for (int k = 0; k < m_topology.nbCount[size_t(number)]; ++k)
+                if (solver.known(m_topology.nb[size_t(number)][size_t(k)]) == -1)
+                    hidden[n++] = m_topology.nb[size_t(number)][size_t(k)];
+            border = hidden[nextRandom(rng) % uint64_t(n)];
+        }
+        const bool holdsMine = border >= 0 && m_mine[size_t(border)];
+        const std::vector<int>& sea = holdsMine ? seaSafe : seaMines;
+        int partner = -1;
+        if (border >= 0 && !sea.empty()) {
+            partner = sea[size_t(nextRandom(rng) % sea.size())];
+        } else {
+            // No hidden sea left: trade between any two undecided cells of different kind.
+            std::vector<int> with, without;
+            for (int c = 0; c < cells; ++c)
+                if (solver.known(c) == -1)
+                    (m_mine[size_t(c)] ? with : without).push_back(c);
+            if (with.empty() || without.empty())
+                return false;
+            border = with[size_t(nextRandom(rng) % with.size())];
+            partner = without[size_t(nextRandom(rng) % without.size())];
+        }
+        if (m_mine[size_t(border)])
+            moveMine(border, partner, &solver);
+        else
+            moveMine(partner, border, &solver);
+        // What was known stays true, so the solver simply carries on. Earlier steps may have
+        // relied on numbers that changed since: a clean run from the start has the last word.
+        Rating scratch;
+        if (clearByLogic(solver, limit, scratch) && restart())
+            return true;
+    }
+    return false;
+}
+
+// Trades mines at random and keeps every change that makes the field demand more thinking while
+// it stays solvable, until `wanted` long deductions are needed.
+void Minesweeper::harden(int safeCell, int wanted, int tries, uint64_t& rng, Rating& rating)
+{
+    std::vector<int> mines;
+    std::vector<int> free;
+    for (int c = 0; c < cellCount(); ++c) {
+        if (!isPlayable(c) || (std::abs(colOf(c) - colOf(safeCell)) <= 1 && std::abs(rowOf(c) - rowOf(safeCell)) <= 1))
+            continue;
+        (m_mine[size_t(c)] ? mines : free).push_back(c);
+    }
+    if (mines.empty() || free.empty())
+        return;
+    const auto worth = [](const Rating& r) { return r.chainSteps * 6 + r.pairSteps; };
+    MineSolver solver(m_topology, m_mines);
+    for (int i = 0; i < tries && rating.chainSteps < wanted; ++i) {
+        int& from = mines[size_t(nextRandom(rng) % mines.size())];
+        int& to = free[size_t(nextRandom(rng) % free.size())];
+        moveMine(from, to, nullptr);
+        solver.reset();
+        openInSolver(solver, safeCell);
+        Rating changed;
+        if (clearByLogic(solver, MineRule::Count, changed) && worth(changed) >= worth(rating)) {
+            rating = changed;
+            std::swap(from, to);
+        } else {
+            moveMine(to, from, nullptr);
+        }
+    }
+}
+
 void Minesweeper::generate(int safeCell)
 {
-    uint64_t rng = m_seed ^ (0xD1B54A32D192ED03ULL * uint64_t(safeCell + 1));
-    if (m_noGuess) {
-        const auto start = std::chrono::steady_clock::now();
-        for (int attempt = 0;; ++attempt) {
-            placeMines(safeCell, rng);
-            computeNumbers();
-            if (solvableFrom(safeCell)) {
-                m_guessFree = true;
-                break;
-            }
-            const auto elapsed = std::chrono::steady_clock::now() - start;
-            if (attempt >= 20000 || elapsed > std::chrono::milliseconds(1500))
-                break; // keep the last field; it may need a guess somewhere
-        }
-    } else {
+    uint64_t rng = m_setup.seed ^ (0xD1B54A32D192ED03ULL * uint64_t(safeCell + 1));
+    if (!m_setup.noGuess) {
         placeMines(safeCell, rng);
         computeNumbers();
+    } else {
+        // Everything is counted in attempts, not milliseconds: the same seed always gives the
+        // same field, on every computer (daily challenge, stages).
+        const bool basic = m_setup.logic == MineLogic::Basic;
+        const MineRule limit = basic ? MineRule::Pair : MineRule::Count;
+        const int cells = m_topology.validCount;
+        std::vector<uint8_t> best;
+        int bestWorth = -1000000;
+        int found = 0;
+        for (int attempt = 0; attempt < 60 && found < std::max(1, m_setup.candidates); ++attempt) {
+            placeMines(safeCell, rng);
+            computeNumbers();
+            Rating rating;
+            if (!repair(safeCell, limit, rng, rating))
+                continue;
+            ++found;
+            computeThreeBV();
+            // A field that lies half open after the first click leaves little to do.
+            const int gift = std::max(0, openingSize(safeCell) - safeCellCount() / 5);
+            const int worth = m_threeBV + rating.pairSteps * 4 + rating.chainSteps * 12 - gift;
+            if (worth > bestWorth) {
+                bestWorth = worth;
+                best = m_mine;
+                m_rating = rating;
+            }
+        }
+        if (found > 0) {
+            m_guessFree = true;
+            m_mine = best;
+            computeNumbers();
+        }
+        if (m_guessFree && !basic) {
+            const bool fiendish = m_setup.logic == MineLogic::Fiendish;
+            const int wanted = fiendish ? std::max(3, cells / 40) : std::max(1, cells / 110);
+            harden(safeCell, wanted, fiendish ? 900 : 260, rng, m_rating);
+        }
     }
     computeThreeBV();
     m_generated = true;
 }
 
+int Minesweeper::openingSize(int cell) const
+{
+    std::vector<uint8_t> seen(size_t(cellCount()), 0);
+    std::vector<int> queue { cell };
+    seen[size_t(cell)] = 1;
+    for (size_t q = 0; q < queue.size(); ++q) {
+        const int c = queue[q];
+        if (m_adjacent[size_t(c)] != 0)
+            continue;
+        for (int k = 0; k < m_topology.nbCount[size_t(c)]; ++k) {
+            const int n = m_topology.nb[size_t(c)][size_t(k)];
+            if (!seen[size_t(n)]) {
+                seen[size_t(n)] = 1;
+                queue.push_back(n);
+            }
+        }
+    }
+    return int(queue.size());
+}
+
 void Minesweeper::generateFor(int firstCell)
 {
-    if (!m_generated && firstCell >= 0 && firstCell < cellCount())
+    if (!m_generated && firstCell >= 0 && firstCell < cellCount() && isPlayable(firstCell))
         generate(firstCell);
 }
 
 bool Minesweeper::solvableFrom(int firstCell) const
 {
-    Solver s(m_cols, m_rows, m_mines, m_nb, m_nbCount);
-    const int cells = cellCount();
-    std::vector<int> queue;
-    auto open = [&](int start) {
-        queue.assign(1, start);
-        for (size_t q = 0; q < queue.size(); ++q) {
-            const int c = queue[q];
-            if (s.number[c] >= 0)
-                continue;
-            s.set(c, 0);
-            s.number[c] = int8_t(m_adjacent[c]);
-            if (m_adjacent[c] != 0)
-                continue;
-            for (int k = 0; k < m_nbCount[c]; ++k)
-                if (s.number[m_nb[c][k]] < 0)
-                    queue.push_back(m_nb[c][k]);
-        }
-    };
-    if (m_mine[firstCell])
+    if (m_mine[size_t(firstCell)])
         return false;
-    open(firstCell);
-    for (;;) {
-        s.solve();
-        bool opened = false;
-        for (int c = 0; c < cells; ++c) {
-            if (s.known[c] == 0 && s.number[c] < 0) {
-                if (m_mine[c])
-                    return false; // cannot happen with a sound solver
-                open(c);
-                opened = true;
-            }
-        }
-        if (!opened)
-            break;
-    }
-    for (int c = 0; c < cells; ++c)
-        if (!m_mine[c] && s.number[c] < 0)
-            return false;
-    return true;
+    MineSolver solver(m_topology, m_mines);
+    openInSolver(solver, firstCell);
+    Rating rating;
+    return clearByLogic(solver, MineRule::Count, rating);
 }
+
+// ------------------------------------------------------------------ playing
 
 std::vector<int> Minesweeper::openFrom(const std::vector<int>& starts)
 {
     std::vector<int> out;
-    for (int s : starts) {
-        if (m_revealed[s] || m_flagged[s] || m_mine[s])
-            continue;
-        m_revealed[s] = 1;
+    auto open = [&](int c) {
+        if (m_revealed[size_t(c)] || m_flagged[size_t(c)] || m_mine[size_t(c)])
+            return;
+        m_revealed[size_t(c)] = 1;
         ++m_revealedCount;
-        out.push_back(s);
-    }
+        out.push_back(c);
+    };
+    for (int s : starts)
+        open(s);
     for (size_t q = 0; q < out.size(); ++q) {
         const int c = out[q];
-        if (m_adjacent[c] != 0)
+        if (m_adjacent[size_t(c)] != 0)
             continue;
-        for (int k = 0; k < m_nbCount[c]; ++k) {
-            const int n = m_nb[c][k];
-            if (m_revealed[n] || m_flagged[n] || m_mine[n])
-                continue;
-            m_revealed[n] = 1;
-            ++m_revealedCount;
-            out.push_back(n);
-        }
+        for (int k = 0; k < m_topology.nbCount[size_t(c)]; ++k)
+            open(m_topology.nb[size_t(c)][size_t(k)]);
     }
     return out;
 }
@@ -428,21 +409,37 @@ void Minesweeper::checkWin()
         return;
     m_state = State::Won;
     for (int c = 0; c < cellCount(); ++c)
-        m_flagged[c] = m_mine[c];
+        m_flagged[size_t(c)] = m_mine[size_t(c)];
     m_flags = m_mines;
+}
+
+void Minesweeper::stepOnMine(int cell)
+{
+    ++m_livesLost;
+    --m_livesLeft;
+    if (m_livesLeft <= 0) {
+        m_revealed[size_t(cell)] = 1;
+        m_exploded = cell;
+        m_state = State::Lost;
+        return;
+    }
+    // One life less: the mine is out in the open now and counts as flagged.
+    m_blown[size_t(cell)] = 1;
+    if (!m_flagged[size_t(cell)]) {
+        m_flagged[size_t(cell)] = 1;
+        ++m_flags;
+    }
 }
 
 std::vector<int> Minesweeper::reveal(int cell)
 {
-    if (cell < 0 || cell >= cellCount() || isOver() || m_revealed[cell] || m_flagged[cell])
+    if (cell < 0 || cell >= cellCount() || !isPlayable(cell) || isOver() || m_revealed[size_t(cell)] || m_flagged[size_t(cell)])
         return {};
     if (!m_generated)
         generate(cell);
     m_state = State::Playing;
-    if (m_mine[cell]) {
-        m_revealed[cell] = 1;
-        m_exploded = cell;
-        m_state = State::Lost;
+    if (m_mine[size_t(cell)]) {
+        stepOnMine(cell);
         return { cell };
     }
     std::vector<int> opened = openFrom({ cell });
@@ -452,13 +449,13 @@ std::vector<int> Minesweeper::reveal(int cell)
 
 bool Minesweeper::canChord(int cell) const
 {
-    if (cell < 0 || cell >= cellCount() || m_state != State::Playing || !m_revealed[cell] || m_adjacent[cell] == 0)
+    if (cell < 0 || cell >= cellCount() || m_state != State::Playing || !m_revealed[size_t(cell)] || m_adjacent[size_t(cell)] == 0)
         return false;
-    if (flaggedNeighbours(cell) != m_adjacent[cell])
+    if (flaggedNeighbours(cell) != m_adjacent[size_t(cell)])
         return false;
-    for (int k = 0; k < m_nbCount[cell]; ++k) {
-        const int n = m_nb[cell][k];
-        if (!m_revealed[n] && !m_flagged[n])
+    for (int k = 0; k < m_topology.nbCount[size_t(cell)]; ++k) {
+        const int n = m_topology.nb[size_t(cell)][size_t(k)];
+        if (!m_revealed[size_t(n)] && !m_flagged[size_t(n)])
             return true;
     }
     return false;
@@ -469,25 +466,18 @@ std::vector<int> Minesweeper::chord(int cell)
     if (!canChord(cell))
         return {};
     std::vector<int> targets;
-    int mineHit = -1;
-    for (int k = 0; k < m_nbCount[cell]; ++k) {
-        const int n = m_nb[cell][k];
-        if (m_revealed[n] || m_flagged[n])
-            continue;
-        if (m_mine[n]) {
-            if (mineHit < 0)
-                mineHit = n;
-        } else {
-            targets.push_back(n);
-        }
+    std::vector<int> hits;
+    for (int k = 0; k < m_topology.nbCount[size_t(cell)]; ++k) {
+        const int n = m_topology.nb[size_t(cell)][size_t(k)];
+        if (!m_revealed[size_t(n)] && !m_flagged[size_t(n)])
+            (m_mine[size_t(n)] ? hits : targets).push_back(n);
     }
     std::vector<int> opened = openFrom(targets);
-    if (mineHit >= 0) {
-        m_revealed[mineHit] = 1;
-        m_exploded = mineHit;
-        m_state = State::Lost;
-        opened.push_back(mineHit);
-        return opened;
+    for (int mine : hits) {
+        stepOnMine(mine);
+        opened.push_back(mine);
+        if (m_state == State::Lost)
+            return opened;
     }
     checkWin();
     return opened;
@@ -495,11 +485,61 @@ std::vector<int> Minesweeper::chord(int cell)
 
 bool Minesweeper::toggleFlag(int cell)
 {
-    if (cell < 0 || cell >= cellCount() || isOver() || m_revealed[cell])
+    if (cell < 0 || cell >= cellCount() || !isPlayable(cell) || isOver() || m_revealed[size_t(cell)] || m_blown[size_t(cell)])
         return false;
-    m_flagged[cell] ^= 1;
-    m_flags += m_flagged[cell] ? 1 : -1;
+    m_flagged[size_t(cell)] ^= 1;
+    m_flags += m_flagged[size_t(cell)] ? 1 : -1;
     return true;
+}
+
+std::vector<int> Minesweeper::flagObvious(int cell)
+{
+    std::vector<int> flagged;
+    if (cell < 0 || cell >= cellCount() || m_state != State::Playing || !m_revealed[size_t(cell)] || m_adjacent[size_t(cell)] == 0)
+        return flagged;
+    int hidden = 0;
+    for (int k = 0; k < m_topology.nbCount[size_t(cell)]; ++k)
+        hidden += m_revealed[size_t(m_topology.nb[size_t(cell)][size_t(k)])] ? 0 : 1;
+    if (hidden != m_adjacent[size_t(cell)])
+        return flagged;
+    for (int k = 0; k < m_topology.nbCount[size_t(cell)]; ++k) {
+        const int n = m_topology.nb[size_t(cell)][size_t(k)];
+        if (!m_revealed[size_t(n)] && !m_flagged[size_t(n)] && toggleFlag(n))
+            flagged.push_back(n);
+    }
+    return flagged;
+}
+
+bool Minesweeper::revive()
+{
+    if (m_state != State::Lost || m_exploded < 0)
+        return false;
+    m_revealed[size_t(m_exploded)] = 0;
+    m_blown[size_t(m_exploded)] = 1;
+    if (!m_flagged[size_t(m_exploded)]) {
+        m_flagged[size_t(m_exploded)] = 1;
+        ++m_flags;
+    }
+    m_exploded = -1;
+    m_livesLeft = 1;
+    m_revived = true;
+    m_state = State::Playing;
+    checkWin();
+    return true;
+}
+
+// ------------------------------------------------------------------ help
+
+MineSolver Minesweeper::visibleState() const
+{
+    MineSolver solver(m_topology, m_mines);
+    for (int c = 0; c < cellCount(); ++c) {
+        if (m_blown[size_t(c)])
+            solver.markMine(c);
+        else if (m_revealed[size_t(c)] && !m_mine[size_t(c)])
+            solver.reveal(c, m_adjacent[size_t(c)]);
+    }
+    return solver;
 }
 
 std::vector<Minesweeper::Deduction> Minesweeper::deductions() const
@@ -507,18 +547,12 @@ std::vector<Minesweeper::Deduction> Minesweeper::deductions() const
     std::vector<Deduction> out;
     if (!m_generated || isOver())
         return out;
-    Solver s(m_cols, m_rows, m_mines, m_nb, m_nbCount);
-    const int cells = cellCount();
-    for (int c = 0; c < cells; ++c) {
-        if (m_revealed[c]) {
-            s.set(c, 0);
-            s.number[c] = int8_t(m_adjacent[c]);
-        }
+    MineSolver solver = visibleState();
+    while (solver.advance(MineRule::Count) != MineRule::None) {
     }
-    s.solve();
-    for (int c = 0; c < cells; ++c)
-        if (!m_revealed[c] && s.known[c] != -1)
-            out.push_back({ c, s.known[c] == 1 });
+    for (int c = 0; c < cellCount(); ++c)
+        if (isPlayable(c) && !m_revealed[size_t(c)] && !m_blown[size_t(c)] && solver.known(c) != -1)
+            out.push_back({ c, solver.known(c) == 1 });
     return out;
 }
 
@@ -526,60 +560,95 @@ std::optional<Minesweeper::Deduction> Minesweeper::hint() const
 {
     const std::vector<Deduction> all = deductions();
     for (const Deduction& d : all)
-        if (!d.mine && m_flagged[d.cell])
+        if (!d.mine && m_flagged[size_t(d.cell)])
             return d; // a flag sits on a safe cell
     for (const Deduction& d : all)
         if (!d.mine)
             return d;
     for (const Deduction& d : all)
-        if (d.mine && !m_flagged[d.cell])
+        if (d.mine && !m_flagged[size_t(d.cell)])
             return d;
     return std::nullopt;
 }
 
-int Minesweeper::bestGuess() const
+MineStep Minesweeper::explainedHint() const
 {
-    if (!m_generated)
-        return index(m_cols / 2, m_rows / 2);
-    if (isOver())
-        return -1;
-    Solver s(m_cols, m_rows, m_mines, m_nb, m_nbCount);
-    const int cells = cellCount();
-    for (int c = 0; c < cells; ++c) {
-        if (m_revealed[c]) {
-            s.set(c, 0);
-            s.number[c] = int8_t(m_adjacent[c]);
+    if (!m_generated || isOver())
+        return {};
+    MineSolver solver = visibleState();
+    for (int guard = 0; guard < cellCount(); ++guard) {
+        MineStep step = solver.nextStep();
+        if (!step.isValid())
+            return {};
+        const auto isNew = [&](int c) { return !m_flagged[size_t(c)]; };
+        if (!step.safe.empty() || std::any_of(step.mines.begin(), step.mines.end(), isNew)) {
+            // Only point at what the player has not marked yet.
+            step.mines.erase(std::remove_if(step.mines.begin(), step.mines.end(), [&](int c) { return !isNew(c); }), step.mines.end());
+            return step;
+        }
+        solver.apply(step); // the flags on the field already say this
+    }
+    return {};
+}
+
+std::vector<float> Minesweeper::risks() const
+{
+    if (!m_generated || m_state != State::Playing)
+        return std::vector<float>(size_t(cellCount()), -1.0f);
+    MineSolver solver = visibleState();
+    while (solver.advance(MineRule::Pair) != MineRule::None) {
+    }
+    std::vector<float> p = solver.risk();
+    for (int c = 0; c < cellCount(); ++c)
+        if (m_revealed[size_t(c)] || m_blown[size_t(c)] || !isPlayable(c))
+            p[size_t(c)] = -1.0f;
+    return p;
+}
+
+Minesweeper::Odds Minesweeper::odds(int cell) const
+{
+    Odds odds;
+    if (cell < 0 || cell >= cellCount())
+        return odds;
+    const std::vector<float> p = risks();
+    odds.risk = p[size_t(cell)];
+    for (int c = 0; c < cellCount(); ++c) {
+        if (p[size_t(c)] < 0.0f || c == cell || m_flagged[size_t(c)])
+            continue;
+        if (odds.better < 0 || p[size_t(c)] < odds.betterRisk) {
+            odds.better = c;
+            odds.betterRisk = p[size_t(c)];
         }
     }
-    s.solve();
-    const int remaining = m_mines - s.knownMines;
-    const double density = s.unknownCount > 0 ? double(remaining) / s.unknownCount : 1.0;
-    int best = -1;
-    double bestScore = 1e9;
-    for (int c = 0; c < cells; ++c) {
-        if (m_revealed[c] || m_flagged[c])
-            continue;
-        if (s.known[c] == 0)
-            return c; // provably safe
-        if (s.known[c] == 1)
-            continue;
-        double p = -1.0;
-        for (int k = 0; k < m_nbCount[c]; ++k) {
-            const int n = m_nb[c][k];
-            if (s.number[n] < 0)
-                continue;
-            int16_t u[8];
-            int rem = 0;
-            const int cnt = s.unknownAround(n, u, rem);
-            if (cnt > 0)
-                p = std::max(p, double(rem) / cnt);
+    return odds;
+}
+
+int Minesweeper::bestGuess() const
+{
+    if (!m_generated) {
+        int best = -1;
+        double nearest = 1e9;
+        for (int c = 0; c < cellCount(); ++c) {
+            const double d = std::abs(colOf(c) - (cols() / 2)) + std::abs(rowOf(c) - (rows() / 2));
+            if (isPlayable(c) && d < nearest) {
+                nearest = d;
+                best = c;
+            }
         }
-        if (p < 0)
-            p = density;
-        // Prefer cells with fewer neighbours (corners and edges open areas more often).
-        const double score = p + m_nbCount[c] * 0.0005;
-        if (score < bestScore) {
-            bestScore = score;
+        return best;
+    }
+    if (isOver())
+        return -1;
+    const std::vector<float> p = risks();
+    int best = -1;
+    double lowest = 1e9;
+    for (int c = 0; c < cellCount(); ++c) {
+        if (p[size_t(c)] < 0.0f || m_flagged[size_t(c)])
+            continue;
+        // Corners and edges open an area more often: they win ties.
+        const double score = double(p[size_t(c)]) + m_topology.nbCount[size_t(c)] * 0.0005;
+        if (score < lowest) {
+            lowest = score;
             best = c;
         }
     }

@@ -5,7 +5,10 @@
 #include "IGame.h"
 #include "MainWindow.h"
 #include "cards/SpadesSession.h"
+#include "game/MinesweeperProgress.h"
+#include "game/MinesweeperView.h"
 #include "games/Minesweeper.h"
+#include "games/MinesweeperStages.h"
 #include "overlays/GameOver.h"
 #include "overlays/GameSetup.h"
 #include "pages/GamePage.h"
@@ -101,7 +104,7 @@ void createDemoAccounts()
             MatchRecord rec;
             rec.game = QString::fromLatin1(gameInfo(kind).id);
             rec.mode = (rng() % 5 == 0) ? MatchMode::Online : MatchMode::Ai;
-            rec.aiLevel = rec.mode == MatchMode::Ai ? int(rng() % 4) : -1;
+            rec.aiLevel = rec.mode == MatchMode::Ai ? int(rng() % 4) : -1; // nobody has beaten the Master yet
             rec.opponent = rec.mode == MatchMode::Ai ? QCoreApplication::translate("plota::GameSetup", "Plota AI (%1)").arg(aiLevelName(rec.aiLevel))
                                                      : QStringLiteral("Guest %1").arg(rng() % 90 + 10);
             const int roll = int(rng() % 100);
@@ -140,18 +143,38 @@ void createDemoAccounts()
                 rec.mode = MatchMode::Solo;
                 rec.aiLevel = level;
                 rec.opponent = QString::fromLatin1(minesweeperLevel(level).id);
-                const bool won = int(rng() % 100) < d.strength - level * 12;
+                const bool won = int(rng() % 100) < d.strength - level * 14;
                 rec.result = won ? QStringLiteral("win") : QStringLiteral("loss");
                 rec.reason = won ? QStringLiteral("cleared") : QStringLiteral("mine");
                 rec.durationSec = 20 + level * 60 + int(rng() % 120);
                 rec.date = QDateTime::currentDateTime().addSecs(-qint64(level * 7 + i + 1) * 3600 * 5);
                 store.recordMatch(*u, rec, 0);
                 if (won) {
-                    static const int kBase[3] = { 6000, 38000, 115000 };
-                    static const int kSpread[3] = { 14000, 50000, 140000 };
+                    static const int kBase[kMinesweeperLevels] = { 6000, 38000, 115000, 210000, 390000 };
+                    static const int kSpread[kMinesweeperLevels] = { 14000, 50000, 140000, 190000, 260000 };
                     store.recordBestTime(*u, MinesweeperPage::recordKey(level), kBase[level] + int(rng() % uint32_t(kSpread[level])));
                 }
             }
+        }
+        // The campaign and a few daily fields.
+        const int cleared = d.strength * 2 / 3;
+        for (int stage = 1; stage <= cleared; ++stage) {
+            MatchRecord rec;
+            rec.game = QStringLiteral("minesweeper");
+            rec.mode = MatchMode::Solo;
+            rec.opponent = QStringLiteral("stage/%1").arg(stage);
+            rec.result = QStringLiteral("win");
+            rec.reason = QStringLiteral("cleared");
+            rec.durationSec = minesweeperStage(stage).parSeconds;
+            rec.date = QDateTime::currentDateTime().addDays(-3).addSecs(-qint64(cleared - stage) * 3600 * 9);
+            store.recordMatch(*u, rec, 0);
+            store.raiseProgress(*u, mineprogress::stageStarsKey(stage), stage % 5 == 4 ? 2 : (stage % 7 == 6 ? 1 : 3));
+            store.recordBestTime(*u, mineprogress::stageTimeKey(stage), minesweeperStage(stage).parSeconds * 700 + int(rng() % 9000));
+        }
+        for (int back = 1; back <= 1 + d.strength / 15; ++back) {
+            const qint64 day = mineprogress::today() - back;
+            store.raiseProgress(*u, mineprogress::dailyStarsKey(day), 2 + back % 2);
+            store.recordBestTime(*u, mineprogress::dailyTimeKey(day), 70000 + int(rng() % 60000));
         }
     }
     store.save();
@@ -196,6 +219,35 @@ void playUnoTurn(UnoPage* page)
     } else {
         page->drawCard();
     }
+}
+
+// Plays a Minesweeper field with pure logic until `share` of the safe tiles is open.
+void playMines(MinesweeperPage* page, double share)
+{
+    const Minesweeper* g = page->game();
+    const int speed = app().animationSpeed();
+    app().setAnimationSpeed(0); // build the position at once
+    if (!g->isGenerated())
+        page->revealCell(g->index(g->cols() / 2, g->rows() / 2));
+    for (int guard = 0; guard < 5000 && !g->isOver() && g->revealedCount() < share * g->safeCellCount(); ++guard) {
+        const MineStep step = g->explainedHint();
+        if (!step.isValid())
+            break;
+        for (int c : step.mines)
+            page->toggleFlag(c);
+        for (int c : step.safe)
+            page->revealCell(c);
+    }
+    app().setAnimationSpeed(speed);
+}
+
+void waitForField(MinesweeperPage* page)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while ((page->isPreparing() || !page->game()->isGenerated()) && timer.elapsed() < 20000)
+        wait(30);
+    wait(500);
 }
 
 } // namespace
@@ -273,6 +325,45 @@ int runSmokeTest()
         std::printf("ok (%s, 3BV %d)\n", g->state() == Minesweeper::State::Won ? "cleared" : "stuck", g->threeBV());
         wait(900);
         dismissOverlays(&window);
+        // A campaign stage with tricky logic, built in the background and cleared with explained steps.
+        std::printf("  %-10s ", "stage");
+        page->startStage(23);
+        waitForField(page);
+        g = page->game();
+        for (int guard = 0; guard < 5000 && !g->isOver(); ++guard) {
+            const MineStep step = g->explainedHint();
+            if (!step.isValid())
+                break;
+            for (int c : step.mines)
+                page->toggleFlag(c);
+            for (int c : step.safe)
+                page->revealCell(c);
+        }
+        const int stars = mineprogress::stageStars(app().currentUser(), 23);
+        if (g->state() != Minesweeper::State::Won || stars != 3)
+            return fail("minesweeper stage");
+        std::printf("ok (%d stars)\n", stars);
+        wait(900);
+        dismissOverlays(&window);
+    }
+    // The review of a lost game finds the mistake.
+    {
+        std::printf("  %-10s ", "review");
+        leaveToHome(window);
+        MatchRecord rec;
+        rec.game = QStringLiteral("tictactoe");
+        rec.mode = MatchMode::Ai;
+        for (int to : { 0, 4, 2, 1, 3, 7 })
+            rec.moves << IGame::encodeMove(Move(-1, to));
+        window.gamePage()->startReplay(rec);
+        window.navigate(MainWindow::Page::Game);
+        QElapsedTimer timer;
+        timer.start();
+        while (!window.gamePage()->review()->isFinished() && timer.elapsed() < 20000)
+            wait(40);
+        if (window.gamePage()->review()->count(0, MoveGrade::Blunder) != 1)
+            return fail("review");
+        std::printf("ok (accuracy %d%% / %d%%)\n", int(window.gamePage()->review()->accuracy(0)), int(window.gamePage()->review()->accuracy(1)));
     }
     // Spades: the computer plays a whole hand for all four seats.
     {
@@ -330,7 +421,7 @@ int runSmokeTest()
     return 0;
 }
 
-int runScreenshots(const QString& outputDir, const QString& language)
+int runScreenshots(const QString& outputDir, const QString& language, const QString& only, const QSize& size)
 {
     QDir().mkpath(outputDir);
     QTemporaryDir dir;
@@ -339,10 +430,12 @@ int runScreenshots(const QString& outputDir, const QString& language)
     app().setOffline(true);
     app().setSoundEnabled(false);
     createDemoAccounts();
+    const QStringList groups = only.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    const auto wanted = [&](const char* group) { return groups.isEmpty() || groups.contains(QLatin1String(group)); };
 
     MainWindow window;
     window.setAttribute(Qt::WA_DontShowOnScreen);
-    window.resize(1440, 900);
+    window.resize(size);
     window.show();
     auto shot = [&](const QString& name, int settleMs = 700) {
         wait(settleMs);
@@ -351,14 +444,16 @@ int runScreenshots(const QString& outputDir, const QString& language)
         std::printf("saved %s\n", qPrintable(path));
     };
 
-    shot(QStringLiteral("01-sign-in"), 900);
+    if (wanted("home"))
+        shot(QStringLiteral("01-sign-in"), 900);
     app().signIn(app().users().find(QStringLiteral("amir")), false);
-    shot(QStringLiteral("02-home"), 900);
-
-    window.openSetup(GameKind::Chess);
-    shot(QStringLiteral("03-new-game"), 700);
-    dismissOverlays(&window);
-    wait(400);
+    if (wanted("home")) {
+        shot(QStringLiteral("02-home"), 900);
+        window.openSetup(GameKind::Chess);
+        shot(QStringLiteral("03-new-game"), 700);
+        dismissOverlays(&window);
+        wait(400);
+    }
 
     struct Scene {
         GameKind kind;
@@ -375,8 +470,11 @@ int runScreenshots(const QString& outputDir, const QString& language)
         { GameKind::DotsAndBoxes, 34, 1, "09-dots-and-boxes" },
         { GameKind::Mancala, 10, 1, "10-mancala" },
         { GameKind::TicTacToe, 4, 0, "11-tic-tac-toe" },
+        { GameKind::UltimateTicTacToe, 26, 2, "33-ultimate" },
     };
     for (const Scene& scene : scenes) {
+        if (!wanted("boards"))
+            break;
         const SessionConfig cfg = makeSessionConfig(scene.kind, MatchMode::Ai, 2, 0, scene.kind == GameKind::Chess ? 300000 : 0,
                                                     scene.kind == GameKind::Chess ? 2000 : 0);
         window.startGame(cfg);
@@ -393,7 +491,7 @@ int runScreenshots(const QString& outputDir, const QString& language)
     }
 
     // A finished game with the result dialog.
-    {
+    if (wanted("boards")) {
         const SessionConfig cfg = makeSessionConfig(GameKind::ConnectFour, MatchMode::Ai, 1, 0, 0, 0);
         window.startGame(cfg);
         GameSession* session = window.gamePage()->session();
@@ -403,43 +501,75 @@ int runScreenshots(const QString& outputDir, const QString& language)
         shot(QStringLiteral("12-victory"), 2200);
         dismissOverlays(&window);
         wait(400);
+        leaveToHome(window);
     }
 
-    leaveToHome(window);
-    window.openSetup(GameKind::Spades);
-    shot(QStringLiteral("19-spades-setup"), 700);
-    dismissOverlays(&window);
-    wait(300);
-    window.openSetup(GameKind::Minesweeper);
-    shot(QStringLiteral("20-minesweeper-setup"), 700);
-    dismissOverlays(&window);
-    wait(300);
-
-    // Minesweeper half way through an Intermediate board.
-    {
-        window.startMinesweeper(1, true);
-        MinesweeperPage* page = window.minesweeperPage();
-        const Minesweeper* g = page->game();
-        page->revealCell(g->index(g->cols() / 2, g->rows() / 2));
-        const int target = g->safeCellCount() * 55 / 100;
-        for (int guard = 0; guard < 5000 && !g->isOver() && g->revealedCount() < target; ++guard) {
-            const auto h = g->hint();
-            if (!h)
+    // The coach asks before a blunder, and a finished game is looked through move by move.
+    if (wanted("coach")) {
+        SessionConfig cfg = makeSessionConfig(GameKind::Chess, MatchMode::Ai, 2, 0, 0, 0);
+        cfg.coach = true;
+        window.startGame(cfg);
+        GamePage* page = window.gamePage();
+        GameSession* session = page->session();
+        QList<Move> moves = playout(GameKind::Chess, 20, 77, 2, 120);
+        if (moves.size() % 2 != 0)
+            moves.removeLast();
+        session->loadMoves(moves);
+        wait(1300);
+        MoveList legal;
+        session->game().legalMoves(legal);
+        std::atomic<bool> stop(false);
+        const Analysis a = session->game().analyze(900, &stop);
+        for (const ScoredMove& s : a.moves) {
+            // A plausible-looking mistake, not the very worst move.
+            if (session->game().winChance(a.moves.front().score) - session->game().winChance(s.score) > 0.28) {
+                session->submitHumanMove(s.move);
                 break;
-            if (h->mine || guard % 3 == 0) {
-                // Flag the mines the solver knows about so the board shows some flags.
-                for (const auto& d : g->deductions())
-                    if (d.mine && !g->isFlagged(d.cell))
-                        page->toggleFlag(d.cell);
             }
-            if (!h->mine)
-                page->revealCell(h->cell);
         }
-        page->addDemoTime(47300);
-        shot(QStringLiteral("17-minesweeper"), 1200);
+        shot(QStringLiteral("36-coach"), 700);
 
-        // The same board a quarter of a second after stepping on a mine: blast, shock wave
-        // and the chain reaction starting.
+        MatchRecord rec;
+        rec.game = QStringLiteral("chess");
+        rec.mode = MatchMode::Ai;
+        rec.opponent = QCoreApplication::translate("plota::GameSetup", "Plota AI (%1)").arg(aiLevelName(1));
+        // One side plays a little stronger than the other.
+        auto game = createGame(GameKind::Chess);
+        for (int i = 0; i < 64 && !game->isOver(); ++i) {
+            const Move m = game->think(AiParams { i % 2 == 0 ? 1 : 0, 4711u + uint32_t(i) * 7919u, 60 }, &stop);
+            rec.moves << IGame::encodeMove(m);
+            game->play(m);
+        }
+        page->startReplay(rec);
+        QElapsedTimer timer;
+        timer.start();
+        while (page->review() && !page->review()->isFinished() && timer.elapsed() < 30000)
+            wait(50);
+        page->replayJump(24);
+        page->nextKeyMoment();
+        shot(QStringLiteral("37-analysis"), 900);
+        leaveToHome(window);
+    }
+
+    if (wanted("mines")) {
+        window.openSetup(GameKind::Minesweeper);
+        shot(QStringLiteral("20-minesweeper-setup"), 700);
+        dismissOverlays(&window);
+        wait(300);
+
+        MinesweeperPage* page = window.minesweeperPage();
+        const auto start = [&](auto begin, double share, qint64 clockMs) {
+            begin();
+            window.navigate(MainWindow::Page::Minesweeper);
+            waitForField(page);
+            playMines(page, share);
+            page->addDemoTime(clockMs);
+        };
+        // Classic: half way through an Expert field.
+        start([&] { window.startMinesweeper(2, true); }, 0.5, 97300);
+        shot(QStringLiteral("17-minesweeper"), 900);
+        // The same field just after stepping on a mine.
+        const Minesweeper* g = page->game();
         int mine = -1;
         for (int c = 0; c < g->cellCount() && mine < 0; ++c)
             if (g->isMine(c) && !g->isFlagged(c) && !g->isRevealed(c))
@@ -447,43 +577,58 @@ int runScreenshots(const QString& outputDir, const QString& language)
         if (mine >= 0) {
             page->revealCell(mine);
             shot(QStringLiteral("23-minesweeper-boom"), 330);
+            shot(QStringLiteral("34-minesweeper-second-chance"), 1700);
         }
-        wait(1700);
         dismissOverlays(&window);
-
-        // A cleared board mid-celebration: flags dropping in, sparkles and fireworks.
-        window.startMinesweeper(1, true);
-        wait(900);
-        const Minesweeper* won = page->game();
-        auto solve = [&](int leaveSafe) {
-            for (int guard = 0; guard < 5000 && !won->isOver(); ++guard) {
-                if (won->isGenerated() && won->safeCellCount() - won->revealedCount() <= leaveSafe)
-                    return;
-                const auto h = won->hint();
-                if (!h)
-                    return;
-                if (h->mine)
-                    page->toggleFlag(h->cell);
-                else
-                    page->revealCell(h->cell);
-            }
-        };
-        const int speed = app().animationSpeed();
-        app().setAnimationSpeed(0); // build the position instantly, animate only the finish
-        page->revealCell(won->index(won->cols() / 2, won->rows() / 2));
-        solve(1);
-        app().setAnimationSpeed(speed);
-        page->addDemoTime(74300);
-        wait(250);
-        solve(0);
-        if (won->state() == Minesweeper::State::Won)
-            shot(QStringLiteral("24-minesweeper-win"), 560);
-        wait(1500);
+        page->closeSession();
+        // Campaign: the heart at the end of the first chapter, cleared with three stars.
+        start([&] { page->startStage(10); }, 0.45, 31000);
+        shot(QStringLiteral("29-minesweeper-stage"), 700);
+        playMines(page, 0.97);
+        for (int guard = 0; guard < 200 && !page->game()->isOver(); ++guard) {
+            const MineStep step = page->game()->explainedHint();
+            for (int c : step.mines)
+                page->toggleFlag(c);
+            for (int c : step.safe)
+                page->revealCell(c);
+        }
+        shot(QStringLiteral("24-minesweeper-win"), 620);
+        shot(QStringLiteral("35-minesweeper-stars"), 3200);
         dismissOverlays(&window);
+        page->closeSession();
+        // An explained hint and the risk map.
+        start([&] { page->startStage(24); }, 0.4, 64000);
+        for (int guard = 0; guard < 400 && !page->game()->isOver(); ++guard) {
+            const MineStep step = page->game()->explainedHint();
+            if (step.rule == MineRule::Pair || step.rule == MineRule::Chain)
+                break;
+            for (int c : step.mines)
+                page->toggleFlag(c);
+            for (int c : step.safe)
+                page->revealCell(c);
+        }
+        page->giveHint();
+        page->giveHint(); // the first one asks whether help is welcome
+        shot(QStringLiteral("30-minesweeper-hint"), 700);
+        page->closeSession();
+        start([&] { page->startStage(43); }, 0.35, 122000);
+        page->toggleRiskMap();
+        page->toggleRiskMap();
+        shot(QStringLiteral("31-minesweeper-risk"), 700);
+        page->closeSession();
+        start([&] { page->startDaily(mineprogress::today()); }, 0.3, 41000);
+        shot(QStringLiteral("32-minesweeper-daily"), 700);
+        page->closeSession();
         leaveToHome(window);
     }
+    if (wanted("spades")) {
+        window.openSetup(GameKind::Spades);
+        shot(QStringLiteral("19-spades-setup"), 700);
+        dismissOverlays(&window);
+        wait(300);
+    }
     // Spades: bidding, the middle of a hand and the hand summary.
-    {
+    if (wanted("spades")) {
         window.startSpades(2, 300);
         SpadesSession* s = window.spadesPage()->session();
         QElapsedTimer timer;
@@ -514,7 +659,7 @@ int runScreenshots(const QString& outputDir, const QString& language)
         leaveToHome(window);
     }
     // UNO: the new-game dialog and a table on our turn.
-    {
+    if (wanted("uno")) {
         dismissOverlays(&window);
         wait(300);
         window.openSetup(GameKind::Uno);
@@ -544,7 +689,7 @@ int runScreenshots(const QString& outputDir, const QString& language)
         leaveToHome(window);
     }
     // UNO online: a table on a local server, filled up with computer players.
-    {
+    if (wanted("online")) {
         GameServer server;
         QString serverError;
         UserProfile* user = app().currentUser();
@@ -582,14 +727,16 @@ int runScreenshots(const QString& outputDir, const QString& language)
         leaveToHome(window);
     }
 
-    window.navigate(MainWindow::Page::Profile);
-    shot(QStringLiteral("13-profile"), 900);
-    window.navigate(MainWindow::Page::Leaderboard);
-    shot(QStringLiteral("14-leaderboard"), 900);
-    window.navigate(MainWindow::Page::Online);
-    shot(QStringLiteral("15-online"), 900);
-    window.navigate(MainWindow::Page::Settings);
-    shot(QStringLiteral("16-settings"), 900);
+    if (wanted("pages")) {
+        window.navigate(MainWindow::Page::Profile);
+        shot(QStringLiteral("13-profile"), 900);
+        window.navigate(MainWindow::Page::Leaderboard);
+        shot(QStringLiteral("14-leaderboard"), 900);
+        window.navigate(MainWindow::Page::Online);
+        shot(QStringLiteral("15-online"), 900);
+        window.navigate(MainWindow::Page::Settings);
+        shot(QStringLiteral("16-settings"), 900);
+    }
     return 0;
 }
 

@@ -2,7 +2,18 @@
 
 #include <QStringList>
 
+#include <cmath>
+
 namespace plota {
+
+double scoreToChance(int score, double scale)
+{
+    if (score > 900000) // a forced win
+        return 1.0;
+    if (score < -900000)
+        return 0.0;
+    return 1.0 / (1.0 + std::exp(-double(score) / scale));
+}
 
 bool IGame::isLegal(const Move& m) const
 {

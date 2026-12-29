@@ -5,15 +5,15 @@
 # Plota
 
 **Classic board & card games, reimagined.**
-Eleven polished games — eight board games, UNO for up to eight players, the card game Spades and Minesweeper — a strong
-AI with four difficulty levels, local two-player matches and real-time multiplayer over the network, built with modern
-C++20 and Qt 6.
+Twelve polished games — nine board games, UNO for up to eight players, the card game Spades and a Minesweeper with a
+campaign of 60 stages — computer opponents on five levels, a coach that explains your mistakes, local two-player matches
+and real-time multiplayer over the network, built with modern C++20 and Qt 6.
 
 [![Build](https://github.com/AMiR-Mofateh/PlotaGame/actions/workflows/build.yml/badge.svg)](https://github.com/AMiR-Mofateh/PlotaGame/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/AMiR-Mofateh/PlotaGame?color=8b5cf6&label=release)](https://github.com/AMiR-Mofateh/PlotaGame/releases/latest)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-06b6d4)
 ![Qt 6.8](https://img.shields.io/badge/Qt-6.8-41cd52)
-![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-334155)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-334155)
 
 [**Download**](#download) · [Features](#features) · [Screenshots](#screenshots) · [Build from source](#build-from-source) · [Architecture](#architecture) · [فارسی](README.fa.md)
 
@@ -31,38 +31,42 @@ Grab the latest version from the **[Releases page](https://github.com/AMiR-Mofat
 |---|---|---|
 | **Windows 10/11 (x64)** | `Plota-<version>-Windows-x64-Setup.exe` | Recommended. Installs per-user (no admin needed), adds Start-menu shortcuts and an uninstaller. |
 | Windows (portable) | `Plota-<version>-Windows-x64-Portable.zip` | Unzip anywhere and run `PlotaGame.exe`. |
-| Linux x86_64 (glibc 2.39+: Ubuntu 24.04+, Fedora 40+, Debian 13+) | `Plota-<version>-Linux-x86_64.AppImage` | `chmod +x` it and run. |
-| macOS 12+ (Apple Silicon & Intel) | `Plota-<version>-macOS-universal.dmg` | Not notarized: after the first launch attempt choose **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/Plota.app`). |
+
+Since 2.3, releases are made for Windows. On Linux and macOS you can [build from source](#build-from-source); the last
+ready-made packages for them are in [version 2.2.0](https://github.com/AMiR-Mofateh/PlotaGame/releases/tag/v2.2.0).
 
 > **Windows SmartScreen** may warn because the installer is not code-signed: click *More info → Run anyway*.
 > When you host a LAN game for the first time, allow Plota through the Windows Firewall.
 
 ## Features
 
-### 🎲 Eleven complete games
+### 🎲 Twelve complete games
 
-| Game | Rules | AI |
+| Game | Rules | Computer players |
 |---|---|---|
-| 🃏 **UNO** *(new in 2.2)* | 2-8 players, official rules and the full 108-card deck: numbers, Skip, Reverse, Draw Two, Wild and Wild Draw Four (only without a card of the colour in play), draw-and-play, the **UNO call** and catching (+2), reshuffles, blocked rounds, scoring to 200/500 points or one round, optional +2/+4 **stacking**. **Online tables for up to eight players** with computer players filling free seats. | Computer players that only see their own hand: save Wild cards, stay in their colours, punish a player about to go out, track the colours the next player lacks and avoid reversing into a near-winner. |
-| ♟️ **Chess** | Full FIDE rules: castling, en passant, promotion, check, checkmate, stalemate, threefold repetition, fifty-move rule, insufficient material. SAN move list. | Alpha-beta + quiescence search, transposition table, piece-square tables. Move generator verified with **perft** on five reference positions. |
-| 🔴 **Connect Four** | 7×6, gravity drop, four in a row. | Bitboard engine, searches 20+ plies on *Expert*. |
-| ⚫ **Othello / Reversi** | Outflanking, automatic passes, disc count. | Bitboards, mobility + corner-aware evaluation. |
-| 👑 **Checkers** (English draughts) | Mandatory captures, multi-jumps, crowning, no-progress draw. | Alpha-beta with multi-jump continuation. |
-| ⚪ **Gomoku** | 15×15 freestyle, five in a row. | Incremental threat windows, candidate pruning, forced win/block detection. |
-| ✏️ **Dots & Boxes** | 5×5 boxes, extra turn on completion. | Safe-move play, then exact endgame search with chain sacrifices and double-dealing. |
-| 🫘 **Mancala** (Kalah) | 6 pits × 4 seeds, store bonus turns, captures, end sweep. | Deep alpha-beta (store-difference evaluation). |
-| ❌ **Tic-Tac-Toe** | The classic. | Perfect play on *Hard/Expert*. |
-| ♠️ **Spades** *(2.1)* | Four players in two partnerships, bidding with **Nil**, spades as trumps (no spade leads until broken), 10/trick contracts, bags with the 10-bag penalty, play to 200/300/500, −200 mercy rule. | Three computer players that only see their own cards: trick-estimating bidder with nil evaluation; *Hard/Expert* play by **Monte Carlo simulation** over deals consistent with everything seen so far (voids included). |
-| 💣 **Minesweeper** *(2.1)* | Beginner 9×9, Intermediate 16×16, Expert 30×16; safe first click, flags, chording, long-press / flag mode, pause, keyboard play, 3BV/s. Explosions, chain reactions, shattering tiles and victory fireworks *(2.1.1)*. | **No-guess boards**: a logic solver (single, pair and global-count rules) guarantees every field can be cleared without guessing; the same solver powers **hints** (safe tile, certain mine, wrong flag, best guess). |
+| 💣 **Minesweeper** *(rebuilt in 2.3)* | **Stages:** 60 fields in six worlds (meadow, dunes, arctic, ocean, volcano, midnight), special shapes, three lives, up to three stars each. **Field of the day:** the same for everybody, harder towards the end of the week. **Classic:** Beginner 9×9 to Nightmare 30×24 with 175 mines, or your own size; as *Luck*, *Fair*, *Tricky* or *Fiendish* field. Flags, quick flags, chording, pause, keyboard play, second chance, 3BV/s. | A logic solver (single numbers, pairs, chains of numbers, mine count) guarantees that every stage, daily field and *Fair/Tricky/Fiendish* field can be cleared **without guessing**. It also **explains hints** with the numbers that prove them and computes the exact **risk** of every tile. |
+| 🔲 **Ultimate Tic-Tac-Toe** *(new in 2.3)* | Nine boards in one: your cell decides on which board the opponent must play. Three boards in a row win. | Principal variation search over both layers of the game. |
+| 🃏 **UNO** *(2.2)* | 2-8 players, official rules and the full 108-card deck: numbers, Skip, Reverse, Draw Two, Wild and Wild Draw Four (only without a card of the colour in play), draw-and-play, the **UNO call** and catching (+2), reshuffles, blocked rounds, scoring to 200/500 points or one round, optional +2/+4 **stacking**. **Online tables for up to eight players** with computer players filling free seats. | Computer players that only see their own hand: save Wild cards, stay in their colours, punish a player about to go out and track the colours the next player lacks. *Expert* and *Master* play out many possible deals before they decide. |
+| ♟️ **Chess** | Full FIDE rules: castling, en passant, promotion, check, checkmate, stalemate, threefold repetition, fifty-move rule, insufficient material. SAN move list. | Bitboard engine with an opening book (names included), principal variation search, null move, late move reductions, static exchange evaluation, repetition detection and several threads. Move generator verified with **perft** on reference positions. |
+| 🔴 **Connect Four** | 7×6, gravity drop, four in a row. | Exact solver from move 12 on (*Expert*); *Master* adds a perfect opening book and solves the game right after it. |
+| ⚫ **Othello / Reversi** | Outflanking, automatic passes, disc count. | Evaluation fitted to thousands of self-play games, exact endgames (the last 12 to 21 squares, depending on the level). |
+| 👑 **Checkers** (English draughts) | Mandatory captures, multi-jumps, crowning, no-progress draw. | Bitboards, evaluation fitted to self-play, deep search with multi-jumps. |
+| ⚪ **Gomoku** | 15×15 freestyle, five in a row. | Incremental threat windows and a search for winning chains of fours. |
+| ✏️ **Dots & Boxes** | 5×5 boxes, extra turn on completion. | Monte Carlo tree search in the opening, then exact chain theory with double-dealing. |
+| 🫘 **Mancala** (Kalah) | 6 pits × 4 seeds, store bonus turns, captures, end sweep. | Deep search with an evaluation fitted to self-play. |
+| ❌ **Tic-Tac-Toe** | The classic. | Perfect play from *Hard* up. |
+| ♠️ **Spades** *(2.1)* | Four players in two partnerships, bidding with **Nil**, spades as trumps (no spade leads until broken), 10/trick contracts, bags with the 10-bag penalty, play to 200/300/500, −200 mercy rule. | Three computer players that only see their own cards: from *Hard* up they play by **Monte Carlo simulation** over deals that fit the bids and everything seen so far; *Expert* and *Master* also simulate their bids and solve the last tricks exactly. |
 
 ### 🤖 Play your way
-- **vs Computer** with four levels — *Easy, Medium, Hard, Expert* — running on a background thread so the UI never freezes.
+- **vs Computer** with five levels — *Easy, Medium, Hard, Expert, Master* — running in the background so the UI never freezes. Plota remembers which levels you have beaten and suggests the next one from your recent results.
+- **Coach** *(2.3)*: in board games against the computer a bar shows your winning chances, every move gets a comment, and before a big mistake Plota asks if you are sure (these games are not rated).
+- **Game analysis** *(2.3)*: look through any finished game with a curve of the winning chances, marks for mistakes, the better move and an accuracy for both players.
 - **UNO** against up to seven computer players, or at an **online table** with friends (and computer players in the empty seats). Every player only sees their own hand; the server deals and checks every card.
 - **Spades** with a computer partner against two computer opponents, a bidding panel with your hand's trick estimate, a live score sheet and hand-by-hand results.
-- **Minesweeper** solo with personal best times per difficulty and a local leaderboard of records. Pause any time (**P**), or play from the keyboard (arrows, **Space**, **X**).
+- **Minesweeper** solo: collect stars in the campaign, keep your daily streak, or chase best times and the local records. Hint **H**, risk map **R**, pause **P**, keyboard play with the arrows, **Space** and **X**.
 - **Two players** on one device (hot-seat).
 - **Online over LAN / internet** with an authoritative server, UNO tables for 2-8 players, automatic LAN discovery, lobby, rooms, chat, draw offers, rematches and clocks.
-- Optional **time controls** (1 min, 3+2, 5 min, 10 min), **hints**, **undo**, legal-move highlighting and a **replay viewer** for every finished game.
+- Optional **time controls** (1 min, 3+2, 5 min, 10 min), **hints**, **undo** and legal-move highlighting, and tips to win for every game.
 
 ### 👤 Accounts, ratings & stats
 - Local accounts with **salted PBKDF2-SHA256** password hashes, a one-time **recovery code** for password resets and *remember me* sessions.
@@ -73,16 +77,20 @@ Grab the latest version from the **[Releases page](https://github.com/AMiR-Mofat
 - Hand-crafted dark UI with smooth 60 fps animations: dropping discs, flipping Othello discs, sliding chess pieces, sowing Mancala seeds, dealt, flying and flipping cards, Minesweeper tiles that pop and shatter, mines that chain-explode, fireworks and confetti on victory.
 - **English and Persian (فارسی)** interface with right-to-left layout and the Vazirmatn font.
 - **Sound and music made in code** (no audio files): soft synthesised effects mixed in real time, plus optional **background music generated live**: lo-fi for Minesweeper, a jazz trio for Spades, ambient everywhere else. Toggle it with **M**.
-- High-DPI aware, native dark title bar on Windows 11.
-- Proper **installer**, portable build, AppImage and DMG produced by CI for every release.
+- **Full screen** (F11), a slim sidebar while you play, six backgrounds, high-DPI aware, native dark title bar on Windows 11.
+- Proper **installer** and portable build produced by CI for every release.
 
 ## Screenshots
 
 | | |
 |---|---|
+| <img src="docs/screenshots/minesweeper-stage.png" alt="Minesweeper campaign stage"> | <img src="docs/screenshots/minesweeper-hint.png" alt="Explained hint"> |
+| <img src="docs/screenshots/minesweeper-risk.png" alt="Risk map"> | <img src="docs/screenshots/minesweeper-daily.png" alt="Field of the day"> |
+| <img src="docs/screenshots/coach.png" alt="The coach asks before a mistake"> | <img src="docs/screenshots/analysis.png" alt="Game analysis"> |
+| <img src="docs/screenshots/ultimate.png" alt="Ultimate Tic-Tac-Toe"> | <img src="docs/screenshots/minesweeper.png" alt="Classic Minesweeper"> |
 | <img src="docs/screenshots/uno.png" alt="UNO"> | <img src="docs/screenshots/uno-online.png" alt="UNO online"> |
 | <img src="docs/screenshots/uno-lobby.png" alt="UNO table in the online lobby"> | <img src="docs/screenshots/uno-setup.png" alt="UNO setup"> |
-| <img src="docs/screenshots/spades.png" alt="Spades"> | <img src="docs/screenshots/minesweeper.png" alt="Minesweeper"> |
+| <img src="docs/screenshots/spades.png" alt="Spades"> | <img src="docs/screenshots/minesweeper-stars.png" alt="Three stars"> |
 | <img src="docs/screenshots/minesweeper-boom.png" alt="Minesweeper explosion and chain reaction"> | <img src="docs/screenshots/minesweeper-win.png" alt="Minesweeper victory wave and fireworks"> |
 | <img src="docs/screenshots/spades-bid.png" alt="Spades bidding"> | <img src="docs/screenshots/spades-summary.png" alt="Spades hand results"> |
 | <img src="docs/screenshots/chess.png" alt="Chess"> | <img src="docs/screenshots/connect-four.png" alt="Connect Four"> |
@@ -132,19 +140,19 @@ Packaging helpers:
 
 - `scripts/deploy-windows.ps1 -BuildDir build -OutDir dist/Plota` — collects all DLLs/plugins with `windeployqt` and runs a self-test from the result.
 - `installer/windows/Plota.iss` — Inno Setup 6 script for the installer.
-- `.github/workflows/build.yml` — CI that builds, tests and packages Windows, Linux and macOS, and publishes a GitHub release for every `v*` tag.
+- `.github/workflows/build.yml` — CI that builds, tests and packages Windows and publishes a GitHub release for every `v*` tag (Linux and macOS packages can be built by starting the workflow by hand).
 
-Useful command-line options: `--lang fa|en`, `--data-dir <dir>`, `--smoke-test`, `--screenshots <dir>`,
-`--render-audio <dir>` (writes every sound effect and a sample of each music style as WAV files).
+Useful command-line options: `--lang fa|en`, `--data-dir <dir>`, `--smoke-test`, `--screenshots <dir>` (with `--only <groups>`
+and `--size 1280x800`), `--render-audio <dir>` (writes every sound effect and a sample of each music style as WAV files).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     subgraph core["plota_core · Qt Core + Network"]
-        rules["Rules engines<br/>(8 board games, value types)"]
-        extra["Spades engine + Monte Carlo AI<br/>UNO engine + AI + table director<br/>Minesweeper engine + logic solver"]
-        ai["Generic alpha-beta searcher<br/>(templates, no allocations)"]
+        rules["Rules engines<br/>(9 board games, value types)"]
+        extra["Spades engine + Monte Carlo AI<br/>UNO engine + AI + table director<br/>Minesweeper engine, stages + logic solver"]
+        ai["Generic searcher (templates)<br/>PVS · table · threads"]
         accounts["UserStore<br/>PBKDF2 · Elo · history"]
         server["GameServer<br/>rooms · clocks · validation"]
         client["GameClient"]
@@ -154,6 +162,8 @@ flowchart LR
     end
     subgraph ui["plota_ui · Qt Widgets"]
         session["GameSession<br/>turns · AI threads · clocks · undo"]
+        coach["Coach · GameReview"]
+        coach --> session
         boards["Animated board views"]
         pages["Pages & overlays"]
         cardui["Spades & UNO tables<br/>Minesweeper view + particles"]
@@ -176,14 +186,15 @@ flowchart LR
 ```
 src/
 ├── core/            rules, AI, accounts and networking (no GUI dependency)
-│   ├── games/       Chess, Checkers, ConnectFour, DotsAndBoxes, Gomoku, Mancala, Othello, TicTacToe,
-│   │                Spades (cards, scoring, Monte Carlo AI), UNO (rules, AI, UnoDirector), Minesweeper
+│   ├── games/       Chess (with Openings), Checkers, ConnectFour, DotsAndBoxes, Gomoku, Mancala, Othello, TicTacToe,
+│   │                UltimateTicTacToe, Spades (cards, scoring, Monte Carlo AI), UNO (rules, AI, UnoDirector),
+│   │                Minesweeper (fields, MinesweeperSolver, MinesweeperStages)
 │   ├── accounts/    UserStore (JSON, PBKDF2, recovery codes, sessions, Elo)
 │   ├── net/         Protocol, GameServer, GameClient, LanDiscovery
-│   └── Search.h     negamax alpha-beta with iterative deepening, TT, killers, quiescence
+│   └── Search.h     principal variation search: iterative deepening, shared table, reductions, threads
 ├── app/             the desktop application (Qt Widgets)
 │   ├── audio/       effect synthesis, generative music, real-time mixer and output thread
-│   ├── game/        GameSession + one animated BoardView per game, MinesweeperView
+│   ├── game/        GameSession, Coach + GameReview, one animated BoardView per game, MinesweeperView
 │   ├── cards/       Spades and UNO sessions (local and online) with their animated tables
 │   ├── pages/       Auth, Home, Game, Minesweeper, Spades, UNO, Online, Profile/Leaderboard, Settings
 │   ├── overlays/    in-window dialogs (new game, game over, rules, confirmations)
@@ -193,7 +204,7 @@ tests/               Qt Test suites (games, Spades, UNO, Minesweeper, audio, acc
 ```
 
 Every game is a small value type (`generate / play / status / evaluate / hash`), so one templated searcher drives
-all AIs without heap allocations, the network server re-uses the exact same rules to validate moves, and replays
+nearly all computer players, the coach and the analysis use the same code, the network server re-uses the exact same rules to validate moves, and replays
 are just lists of encoded moves.
 
 ## History

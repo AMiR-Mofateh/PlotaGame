@@ -44,6 +44,10 @@ public:
     void setMusicStyle(int style);
     int cardTheme() const; // look of the 52-card deck (cardart::Theme)
     void setCardTheme(int theme);
+    int backdrop() const; // background style of the whole app (theme::paintBackdrop)
+    void setBackdrop(int style);
+    bool coachEnabled() const; // the coach watches games against the computer
+    void setCoachEnabled(bool on);
     // The screen's natural music (Minesweeper: lo-fi, Spades: jazz, elsewhere: ambient).
     void setMusicContext(MusicMood mood);
     static QString musicStyleName(int style);

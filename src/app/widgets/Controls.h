@@ -108,6 +108,18 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 };
 
+// A one-line label that shortens its text with an ellipsis when there is not enough room.
+class ElidedLabel : public QLabel {
+    Q_OBJECT
+
+public:
+    explicit ElidedLabel(const QString& role = {}, QWidget* parent = nullptr);
+    QSize minimumSizeHint() const override { return { 60, QLabel::minimumSizeHint().height() }; }
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+};
+
 // Small statistic tile: big value + caption.
 class StatTile : public QFrame {
     Q_OBJECT
@@ -131,6 +143,8 @@ QPushButton* makeMusicButton(QWidget* parent = nullptr);
 // Turns the music on or off and shows which style is playing.
 void toggleMusic(QWidget* toastHost);
 QLabel* makeLabel(const QString& text, const QString& role = {}, QWidget* parent = nullptr);
+// Latin names and numbers start at the same edge as the Persian text around them.
+void alignLeading(QLabel* label);
 QFrame* makeCard(QWidget* parent = nullptr);
 QFrame* makeDivider(QWidget* parent = nullptr);
 

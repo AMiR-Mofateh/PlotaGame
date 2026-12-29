@@ -3,6 +3,7 @@
 #include "GameTypes.h"
 
 #include <QString>
+#include <QStringList>
 
 #include <array>
 #include <optional>
@@ -23,6 +24,7 @@ struct GameInfo {
     QString name() const;
     QString tagline() const;
     QString rules() const;
+    QStringList tips() const; // short pieces of strategy, shown next to the board
     QString sideName(int side) const;
 };
 
@@ -36,6 +38,7 @@ std::optional<GameKind> gameKindFromId(const QString& id);
 QString describeEndReason(const QString& reason);
 QString aiLevelName(int level);
 int aiRating(int level);
-constexpr int kAiLevels = 4;
+constexpr int kAiLevels = kAiLevelCount;
+QString aiLevelDescription(int level); // one friendly sentence for the setup dialogs
 
 } // namespace plota

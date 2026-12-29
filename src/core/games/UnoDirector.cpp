@@ -1,5 +1,8 @@
 #include "UnoDirector.h"
 
+#include <QCoreApplication>
+#include <QPointer>
+#include <QThreadPool>
 #include <QTimer>
 
 #include <algorithm>
@@ -56,7 +59,7 @@ void UnoDirector::setBot(int seat, bool bot, int level)
 {
     if (seat < 0 || seat >= int(m_seats.size()))
         return;
-    m_seats[size_t(seat)] = Seat { bot, std::clamp(level, 0, 3) };
+    m_seats[size_t(seat)] = Seat { bot, std::clamp(level, 0, 4) };
     if (!m_stopped)
         schedule();
 }
@@ -152,7 +155,26 @@ void UnoDirector::act()
 void UnoDirector::botMove(int seat)
 {
     const PlayerView view = m_game->view(seat);
-    const Decision d = decide(view, m_seats[size_t(seat)].level, mix(m_rng));
+    const int level = m_seats[size_t(seat)].level;
+    const uint64_t seed = mix(m_rng);
+    if (level < kThinkingLevel) {
+        applyDecision(seat, decide(view, level, seed));
+        return;
+    }
+    // Expert and Master play the round out many times: do that away from the interface.
+    const quint64 generation = m_generation;
+    QPointer<UnoDirector> self(this);
+    QThreadPool::globalInstance()->start([self, view, level, seed, seat, generation] {
+        const Decision d = decide(view, level, seed);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, seat, generation, d] {
+            if (self && !self->m_stopped && self->m_generation == generation)
+                self->applyDecision(seat, d);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void UnoDirector::applyDecision(int seat, const Decision& d)
+{
     bool ok = false;
     switch (d.kind) {
     case Decision::Play: ok = m_game->play(seat, d.index, d.color, d.callUno); break;

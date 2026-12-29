@@ -118,7 +118,9 @@ void SpadesPage::buildUi()
     m_hintBtn = makeIconButton(icons::Icon::Hint, tr("Hint (H)"));
     m_soundBtn = makeIconButton(icons::Icon::SoundOn, tr("Sound on/off"));
     m_rulesBtn = makeIconButton(icons::Icon::Rules, tr("How to play"));
-    for (QPushButton* b : { m_hintBtn, makeMusicButton(), m_soundBtn, m_rulesBtn })
+    auto* fullBtn = makeIconButton(icons::Icon::Expand, tr("Full screen (F11)"));
+    connect(fullBtn, &QPushButton::clicked, this, &PlayPage::immersiveToggled);
+    for (QPushButton* b : { m_hintBtn, makeMusicButton(), m_soundBtn, m_rulesBtn, fullBtn })
         bar->addWidget(b);
     left->addLayout(bar);
 
@@ -167,6 +169,7 @@ void SpadesPage::buildUi()
 
     // Score sheet.
     auto* side = makeCard(this);
+    m_side = side;
     side->setFixedWidth(330);
     auto* sl = new QVBoxLayout(side);
     sl->setContentsMargins(18, 18, 18, 18);
@@ -420,7 +423,7 @@ void SpadesPage::updateBidPanel()
     const int user = m_session->userSeat();
     const int partner = Spades::partnerOf(user);
     const int estimate = std::clamp(int(std::lround(Spades::estimateTricks(g.hand(user)))), 0, 13);
-    QString info = tr("Your hand looks like about %n trick(s).", nullptr, estimate);
+    QString info = estimate == 1 ? tr("Your hand looks like about one trick.") : tr("Your hand looks like about %1 tricks.").arg(estimate);
     if (g.bid(partner) >= 0)
         info += QStringLiteral("  ") + (g.bid(partner) == 0 ? tr("Partner bid Nil.") : tr("Partner bid %1.").arg(g.bid(partner)));
     else
@@ -545,6 +548,17 @@ void SpadesPage::showHandSummary(const SpadesHandSummary& s, bool gameOver)
     overlay->open();
 }
 
+void SpadesPage::setImmersive(bool on)
+{
+    m_side->setVisible(!on);
+    layout()->setContentsMargins(on ? QMargins(18, 12, 18, 12) : QMargins(26, 20, 26, 22));
+}
+
+QColor SpadesPage::ambience() const
+{
+    return theme::gameColor(GameKind::Spades);
+}
+
 int SpadesPage::recordResult(bool won, const QString& reason)
 {
     if (m_recorded)
@@ -563,7 +577,9 @@ int SpadesPage::recordResult(bool won, const QString& reason)
     rec.reason = reason;
     rec.durationSec = m_session->durationSec();
     rec.rated = true;
+    const bool hadBadge = user->hasBeaten(rec.game, m_level);
     const int delta = app().users().recordMatch(*user, rec, aiRating(m_level));
+    m_newBadge = !hadBadge && user->hasBeaten(rec.game, m_level);
     app().notifyStatsChanged();
     return delta;
 }
@@ -604,15 +620,22 @@ void SpadesPage::showFinalResult()
     info.title = won ? tr("Victory!") : tr("Defeat");
     info.accent = won ? theme::kSuccess : theme::kDanger;
     info.celebrate = won;
-    info.subtitle = tr("Final score %1 - %2 after %n hand(s)", nullptr, int(g.history().size())).arg(g.score(us)).arg(g.score(us ^ 1));
+    const int hands = int(g.history().size());
+    info.subtitle = hands == 1 ? tr("Final score %1 - %2 after one hand").arg(g.score(us)).arg(g.score(us ^ 1))
+                               : tr("Final score %1 - %2 after %3 hands").arg(g.score(us)).arg(g.score(us ^ 1)).arg(hands);
     info.stats.append({ tr("Us"), QString::number(g.score(us)), theme::seatColor(GameKind::Spades, 0) });
     info.stats.append({ tr("Them"), QString::number(g.score(us ^ 1)), theme::seatColor(GameKind::Spades, 1) });
     info.stats.append({ tr("Rating"), signedNumber(m_ratingDelta), m_ratingDelta >= 0 ? theme::kSuccess : theme::kDanger });
     info.primaryText = tr("Play again");
     info.leaveText = tr("Back to games");
     info.showReview = false;
+    const int otherLevel = addLevelAdvice(info, QString::fromLatin1(gameInfo(GameKind::Spades).id), m_level, m_newBadge);
     auto* overlay = new GameOverOverlay(window(), info);
     connect(overlay, &GameOverOverlay::playAgain, this, [this] { startGame(m_level, m_target); });
+    connect(overlay, &GameOverOverlay::extra, this, [this, otherLevel] {
+        app().setValue(QStringLiteral("spades/level"), otherLevel);
+        startGame(otherLevel, m_target);
+    });
     connect(overlay, &GameOverOverlay::leave, this, [this] { emit exitRequested(false); });
     overlay->open();
     if (won)

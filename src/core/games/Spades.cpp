@@ -1,5 +1,7 @@
 #include "Spades.h"
 
+#include "GameTypes.h"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -395,6 +397,42 @@ bool sampleHands(SpadesState& world, int player, const std::array<uint8_t, 4>& v
     return false;
 }
 
+// How badly a deal fits what the others announced: somebody who bid four should hold about four tricks.
+double bidMismatch(const SpadesState& world, int player, const std::array<uint64_t, 4>& playedBy)
+{
+    double penalty = 0.0;
+    for (int q = 0; q < 4; ++q) {
+        const int bid = world.bids[size_t(q)];
+        if (q == player || bid < 0)
+            continue;
+        const double tricks = Spades::estimateTricks(world.hands[size_t(q)] | playedBy[size_t(q)]);
+        const double gap = bid == 0 ? std::max(0.0, tricks - 1.0) * 1.6 : tricks - bid;
+        penalty += gap * gap;
+    }
+    return penalty;
+}
+
+// Draws a deal of the unseen cards; the best match with the bids out of `tries` samples is kept.
+bool sampleLikelyHands(SpadesState& world, int player, const std::array<uint8_t, 4>& voids, const std::array<uint64_t, 4>& playedBy,
+                       int tries, uint64_t& rng)
+{
+    const SpadesState start = world;
+    double best = 1e18;
+    bool found = false;
+    for (int i = 0; i < tries; ++i) {
+        SpadesState candidate = start;
+        if (!sampleHands(candidate, player, voids, rng))
+            continue;
+        const double penalty = tries > 1 ? bidMismatch(candidate, player, playedBy) : 0.0;
+        if (!found || penalty < best) {
+            best = penalty;
+            world = candidate;
+            found = true;
+        }
+    }
+    return found;
+}
+
 // Legal cards that are not interchangeable: cards separated only by cards we hold or that
 // have been played behave identically, so only the lowest of each run is evaluated.
 std::vector<int> distinctCandidates(uint64_t legal, uint64_t known)
@@ -430,6 +468,71 @@ double evaluateHand(const SpadesState& s, int team, const std::array<int, 2>& sc
     return double(r.total[size_t(team)] - r.total[size_t(team ^ 1)]);
 }
 
+// Exact play of the last tricks with all hands known: alpha-beta on the score of the whole hand.
+double solveOpen(const SpadesState& s, int team, const std::array<int, 2>& score, const std::array<int, 2>& bags, double alpha, double beta,
+                 int& budget)
+{
+    if (s.tricksPlayed == 13)
+        return evaluateHand(s, team, score, bags);
+    const int p = s.turn;
+    const uint64_t legal = legalFor(s, p);
+    const bool mine = (p & 1) == team;
+    if (--budget < 0) {
+        // Out of budget: finish with the usual card play.
+        SpadesState sim = s;
+        uint64_t rng = 1;
+        while (sim.tricksPlayed < 13) {
+            const int card = policyCard(sim, sim.turn, bags, rng, 0);
+            if (card < 0)
+                break;
+            applyCard(sim, card);
+        }
+        return evaluateHand(sim, team, score, bags);
+    }
+    double best = mine ? -1e9 : 1e9;
+    // High cards first: they decide tricks and cause cut-offs.
+    std::array<int, 24> cards {}; // at most 13 are used
+    int n = 0;
+    const uint64_t known = s.hands[size_t(p)] | s.played;
+    int previous = -1;
+    for (uint64_t m = legal; m; m &= m - 1) {
+        const int c = lowestCard(m);
+        bool equivalent = previous >= 0 && suitOf(previous) == suitOf(c);
+        for (int between = previous + 1; equivalent && between < c; ++between)
+            equivalent = (known & bit(between)) != 0;
+        previous = c;
+        if (!equivalent)
+            cards[size_t(n++)] = c;
+    }
+    std::sort(cards.begin(), cards.begin() + n, [](int a, int b) { return rankOf(a) > rankOf(b); });
+    for (int i = 0; i < n; ++i) {
+        SpadesState next = s;
+        applyCard(next, cards[size_t(i)]);
+        const double v = solveOpen(next, team, score, bags, alpha, beta, budget);
+        if (mine) {
+            best = std::max(best, v);
+            alpha = std::max(alpha, v);
+        } else {
+            best = std::min(best, v);
+            beta = std::min(beta, v);
+        }
+        if (alpha >= beta)
+            break;
+    }
+    return best;
+}
+
+double playOut(SpadesState sim, int team, const std::array<int, 2>& score, const std::array<int, 2>& bags, uint64_t rng, int noise)
+{
+    while (sim.tricksPlayed < 13) {
+        const int card = policyCard(sim, sim.turn, bags, rng, noise);
+        if (card < 0)
+            break;
+        applyCard(sim, card);
+    }
+    return evaluateHand(sim, team, score, bags);
+}
+
 } // namespace
 
 // ------------------------------------------------------------------ Spades
@@ -457,6 +560,7 @@ void Spades::startHand()
     for (int i = 0; i < kDeckSize; ++i)
         m_s.hands[size_t(i % 4)] |= bit(deck[size_t(i)]);
     m_voids = {};
+    m_playedBy = {};
     m_lastTrick = { -1, -1, -1, -1 };
     m_lastWinner = -1;
     m_lastLeader = -1;
@@ -535,6 +639,7 @@ bool Spades::playCard(int card)
     const int p = m_s.turn;
     if (m_s.trickSize > 0 && suitOf(card) != ledSuit())
         m_voids[size_t(p)] |= uint8_t(1 << ledSuit());
+    m_playedBy[size_t(p)] |= bit(card);
     if (m_s.trickSize == 3) {
         m_lastTrick = { m_s.trick[0], m_s.trick[1], m_s.trick[2], m_s.trick[3] };
         m_lastTrick[size_t(p)] = card;
@@ -692,40 +797,85 @@ double Spades::estimateTricks(uint64_t hand)
     return est;
 }
 
-int Spades::chooseBid(const Spades& game, int player, int level, uint64_t seed)
-{
-    const uint64_t hand = game.hand(player);
-    const int team = teamOf(player);
-    const int partner = partnerOf(player);
-    uint64_t rng = seed ^ 0x2545F4914F6CDD1DULL;
-    double est = estimateTricks(hand);
-    if (level <= 0)
-        est += (int(nextRandom(rng) % 3) - 1) * 0.9;
-    int bid = std::clamp(int(std::floor(est + 0.45)), 1, 13);
+namespace {
 
-    if (game.rules().allowNil && level >= 1 && game.bid(partner) != 0) {
+// The rule-of-thumb bid: expected tricks, rounded with a few adjustments.
+int heuristicBid(uint64_t hand, const std::array<int8_t, 4>& bids, int player, const SpadesRules& rules, const std::array<int, 2>& score,
+                 const std::array<int, 2>& bags, int level)
+{
+    const int team = player & 1;
+    const int partnerBid = bids[size_t(player ^ 2)];
+    const double est = Spades::estimateTricks(hand);
+    int bid = std::clamp(int(std::floor(est + 0.45)), 1, 13);
+    if (rules.allowNil && level >= 1 && partnerBid != 0) {
         double threshold = level == 1 ? 1.0 : (level == 2 ? 1.8 : 2.3);
-        if (game.score(team) + 150 < game.score(team ^ 1))
+        if (score[size_t(team)] + 150 < score[size_t(team ^ 1)])
             threshold += 0.6; // behind: worth the risk
         if (est < 1.6 && nilRisk(hand) <= threshold)
             return 0;
     }
     if (level >= 2) {
-        const int partnerBid = game.bid(partner);
         if (partnerBid > 0 && partnerBid + bid > 13)
             bid = std::max(1, 13 - partnerBid);
         if (partnerBid == 0)
             bid = std::min(13, bid + (est - std::floor(est) > 0.3 ? 1 : 0)); // cover for a nil partner
         int others = 0;
         for (int q = 0; q < 4; ++q)
-            if (q != player && game.bid(q) > 0)
-                others += game.bid(q);
+            if (q != player && bids[size_t(q)] > 0)
+                others += bids[size_t(q)];
         if (others + bid > 14 && bid > 1 && est - std::floor(est) < 0.6)
             --bid;
-        if (game.bags(team) >= 7 && est - std::floor(est) > 0.3)
+        if (bags[size_t(team)] >= 7 && est - std::floor(est) > 0.3)
             bid = std::min(13, bid + 1); // avoid overtricks when close to the bag penalty
     }
     return std::clamp(bid, 1, 13);
+}
+
+} // namespace
+
+int Spades::chooseBid(const Spades& game, int player, int level, uint64_t seed)
+{
+    const uint64_t hand = game.hand(player);
+    uint64_t rng = seed ^ 0x2545F4914F6CDD1DULL;
+    if (level <= 0) {
+        const double est = estimateTricks(hand) + (int(nextRandom(rng) % 3) - 1) * 0.9;
+        return std::clamp(int(std::floor(est + 0.45)), 1, 13);
+    }
+    const int usual = heuristicBid(hand, game.m_s.bids, player, game.m_rules, game.m_score, game.m_bags, std::min(level, 3));
+    if (level <= 2)
+        return usual;
+
+    // Expert and Master: play the hand out many times for every reasonable bid.
+    std::vector<int> options;
+    const int centre = usual > 0 ? usual : std::max(1, int(std::floor(estimateTricks(hand) + 0.45)));
+    for (int b = std::max(1, centre - 1); b <= std::min(13, centre + 2); ++b)
+        options.push_back(b);
+    if (game.m_rules.allowNil && (usual == 0 || nilRisk(hand) <= 3.6))
+        options.push_back(0);
+    std::vector<double> total(options.size(), 0.0);
+    const int samples = level == 3 ? 250 : 900;
+    const int team = teamOf(player);
+    for (int n = 0; n < samples; ++n) {
+        SpadesState world = game.m_s;
+        if (!sampleLikelyHands(world, player, game.m_voids, game.m_playedBy, level == 3 ? 2 : 4, rng))
+            continue;
+        const uint64_t rollout = nextRandom(rng);
+        for (size_t i = 0; i < options.size(); ++i) {
+            SpadesState sim = world;
+            sim.bids[size_t(player)] = int8_t(options[i]);
+            for (int q = nextPlayer(player); q != player; q = nextPlayer(q))
+                if (sim.bids[size_t(q)] < 0)
+                    sim.bids[size_t(q)] = int8_t(heuristicBid(sim.hands[size_t(q)], sim.bids, q, game.m_rules, game.m_score, game.m_bags, 2));
+            sim.turn = int8_t(nextPlayer(game.m_dealer));
+            sim.leader = sim.turn;
+            total[i] += playOut(sim, team, game.m_score, game.m_bags, rollout, 0);
+        }
+    }
+    size_t best = 0;
+    for (size_t i = 1; i < options.size(); ++i)
+        if (total[i] > total[best] + 1e-9)
+            best = i;
+    return options[best];
 }
 
 int Spades::chooseCard(const Spades& game, int player, int level, uint64_t seed, const std::atomic<bool>* stop)
@@ -745,28 +895,34 @@ int Spades::chooseCard(const Spades& game, int player, int level, uint64_t seed,
     const std::vector<int> candidates = distinctCandidates(legal, real.hands[size_t(player)] | real.played);
     if (candidates.size() == 1)
         return candidates.front();
-    const int samples = level == 2 ? 80 : 400;
     const int team = teamOf(player);
+    const int tricksLeft = 13 - real.tricksPlayed;
+    // Few cards left: every sampled deal is played out perfectly instead of by habit.
+    static constexpr int kExactTricks[kAiLevelCount] = { 0, 0, 3, 4, 5 };
+    const bool exact = tricksLeft <= kExactTricks[std::clamp(level, 0, kAiLevelCount - 1)];
+    static constexpr int kSamples[kAiLevelCount] = { 0, 0, 120, 600, 1800 };
+    static constexpr int kExactSamples[kAiLevelCount] = { 0, 0, 40, 120, 240 };
+    const int lv = std::clamp(level, 0, kAiLevelCount - 1);
+    const int samples = exact ? kExactSamples[lv] : kSamples[lv];
+    const int tries = level == 2 ? 1 : (level == 3 ? 3 : 5);
     std::vector<double> total(candidates.size(), 0.0);
     int done = 0;
     for (int n = 0; n < samples; ++n) {
         if (stop && stop->load())
             break;
         SpadesState world = real;
-        if (!sampleHands(world, player, game.m_voids, rng))
+        if (!sampleLikelyHands(world, player, game.m_voids, game.m_playedBy, tries, rng))
             continue;
         const uint64_t rolloutSeed = nextRandom(rng);
         for (size_t i = 0; i < candidates.size(); ++i) {
             SpadesState sim = world;
             applyCard(sim, candidates[i]);
-            uint64_t r2 = rolloutSeed;
-            while (sim.tricksPlayed < 13) {
-                const int card = policyCard(sim, sim.turn, game.m_bags, r2, 0);
-                if (card < 0)
-                    break;
-                applyCard(sim, card);
+            if (exact) {
+                int budget = 6000;
+                total[i] += solveOpen(sim, team, game.m_score, game.m_bags, -1e9, 1e9, budget);
+            } else {
+                total[i] += playOut(sim, team, game.m_score, game.m_bags, rolloutSeed, 0);
             }
-            total[i] += evaluateHand(sim, team, game.m_score, game.m_bags);
         }
         ++done;
     }

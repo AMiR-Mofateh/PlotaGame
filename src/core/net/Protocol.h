@@ -4,7 +4,7 @@
 #include <QJsonObject>
 #include <QList>
 
-// Plota network protocol (version 2)
+// Plota network protocol (version 3)
 // ---------------------------------
 // TCP, UTF-8 JSON objects, one per line ('\n' terminated). Every message has a
 // "t" (type) field. The server is authoritative: it validates every move with

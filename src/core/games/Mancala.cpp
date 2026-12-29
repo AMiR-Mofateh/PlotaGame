@@ -111,18 +111,77 @@ QString Mancala::notation(const Move& m) const
     return text;
 }
 
+int Mancala::stage() const
+{
+    const int left = 48 - m_pits[6] - m_pits[13];
+    return left >= 32 ? 0 : (left >= 16 ? 1 : 2);
+}
+
+void Mancala::features(std::array<int, kFeatures>& f) const
+{
+    f.fill(0);
+    for (int k = 0; k < 2; ++k) {
+        const int p = k == 0 ? m_toMove : m_toMove ^ 1;
+        const int sign = k == 0 ? 1 : -1;
+        const int first = firstPit(p);
+        const int store = storeOf(p);
+        f[0] += sign * m_pits[size_t(store)];
+        int side = 0;
+        int extra = 0;
+        int capture = 0;
+        int empty = 0;
+        for (int i = 0; i < 6; ++i) {
+            const int pit = first + i;
+            const int seeds = m_pits[size_t(pit)];
+            side += seeds;
+            if (seeds == 0) {
+                ++empty;
+                continue;
+            }
+            const int distance = store - pit;
+            if (seeds == distance)
+                ++extra; // the last seed lands in the store: move again
+            const int landing = pit + seeds;
+            if (seeds < distance && m_pits[size_t(landing)] == 0)
+                capture = std::max<int>(capture, m_pits[size_t(opposite(landing))]);
+        }
+        f[1] += sign * side;
+        f[2] += sign * extra;
+        f[k == 0 ? 3 : 4] = capture; // the player to move strikes first
+        f[5] += sign * empty;
+        f[6] += sign * (m_pits[size_t(first)] + m_pits[size_t(first + 1)]);     // seeds kept at home
+        f[7] += sign * (m_pits[size_t(first + 4)] + m_pits[size_t(first + 5)]); // seeds about to leave
+    }
+    f[8] = 1;
+}
+
 int Mancala::evaluate(int player) const
 {
-    const int mineStore = m_pits[storeOf(player)];
-    const int theirStore = m_pits[storeOf(player ^ 1)];
-    int mineSide = 0, theirSide = 0;
-    const int mf = firstPit(player);
-    const int tf = firstPit(player ^ 1);
-    for (int i = 0; i < 6; ++i) {
-        mineSide += m_pits[mf + i];
-        theirSide += m_pits[tf + i];
-    }
-    return (mineStore - theirStore) * 100 + (mineSide - theirSide) * 20;
+    // Fitted to the results of self-play games, separately for three stages of the game.
+    static constexpr int kWeights[3][kFeatures] = {
+        { 418, -46, 534, 249, -111, -78, 42, 144, 581 },
+        { 353, 54, 305, 437, -194, -504, 103, 21, 128 },
+        { 380, 176, 141, 495, -127, -395, 90, -106, -65 },
+    };
+    std::array<int, kFeatures> f;
+    features(f);
+    const auto& w = kWeights[stage()];
+    int sum = 0;
+    for (size_t i = 0; i < f.size(); ++i)
+        sum += f[i] * w[i];
+    const int score = sum / 10;
+    return player == m_toMove ? score : -score;
+}
+
+bool Mancala::knownMargin(int& margin) const
+{
+    // More than half of the seeds in one store: the result is certain.
+    const int mine = m_pits[size_t(storeOf(m_toMove))];
+    const int theirs = m_pits[size_t(storeOf(m_toMove ^ 1))];
+    if (m_status != Status::Ongoing || (mine <= 24 && theirs <= 24))
+        return false;
+    margin = mine > 24 ? mine : -theirs;
+    return true;
 }
 
 int Mancala::orderScore(const Move& m) const
@@ -151,14 +210,20 @@ uint64_t Mancala::hash() const
 
 Move Mancala::think(const Mancala& s, const AiParams& params, const std::atomic<bool>* stop)
 {
-    static constexpr SearchParams kLevels[4] = {
-        { 1, 400, 260, 20, 1, 14 },
-        { 4, 600, 60, 4, 1, 16 },
-        { 10, 1000, 0, 0, 1, 19 },
-        { 24, 2200, 0, 0, 1, 20 },
+    static constexpr SearchParams kLevels[kAiLevelCount] = {
+        { 1, 400, 60, 12, 1, 14, 1 },
+        { 5, 600, 18, 3, 1, 16, 1 },
+        { 12, 1000, 0, 0, 1, 20, 1 },
+        { 100, 2200, 0, 0, 1, 22, 1 },
+        { 100, 4500, 0, 0, 1, 23, 8 },
     };
     Searcher<Mancala> searcher(makeParams(kLevels[clampLevel(params.level)], params), stop);
     return searcher.run(s);
+}
+
+Analysis Mancala::analyze(const Mancala& s, int timeMs, const std::atomic<bool>* stop)
+{
+    return analyzeBySearch(s, 16, timeMs, 18, stop);
 }
 
 } // namespace plota

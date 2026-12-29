@@ -22,7 +22,9 @@ Room entries: `{"id":1,"game":"chess","host":"Amir","players":1,"max":2,"base":3
 (`max` is the number of seats: 2 for board games, 2-8 for UNO tables).
 Player entries: `{"name":"Amir","rating":1350,"color":"#22d3ee","status":"lobby|waiting|playing"}`.
 
-Game ids: `tictactoe`, `connect4`, `othello`, `gomoku`, `checkers`, `chess`, `dots`, `mancala`, `uno`.
+Game ids: `tictactoe`, `connect4`, `othello`, `gomoku`, `checkers`, `chess`, `dots`, `mancala`, `ultimate`, `uno`.
+`ultimate` (Ultimate Tic-Tac-Toe) was added in 2.3; clients that do not know a game simply do not list its rooms, so
+2.2 and 2.3 can share a server.
 
 ## Rooms and games
 
@@ -46,6 +48,7 @@ Game ids: `tictactoe`, `connect4`, `othello`, `gomoku`, `checkers`, `chess`, `do
 End reasons: `checkmate`, `stalemate`, `threefold_repetition`, `fifty_moves`, `insufficient_material`,
 `four_in_row`, `three_in_row`, `five_in_row`, `board_full`, `most_discs`, `equal_discs`, `no_moves`,
 `no_pieces`, `no_progress`, `most_boxes`, `equal_boxes`, `most_seeds`, `equal_seeds`,
+`three_boards`, `most_boards`, `equal_boards` (Ultimate Tic-Tac-Toe),
 `resign`, `timeout`, `agreement`, `disconnect`, `out` (UNO: a player went out), `left` (UNO).
 
 ## UNO tables (version 3)
@@ -60,7 +63,7 @@ only receives their own cards and the other players' card counts; the cards some
 | C → S | `{"t":"create","game":"uno","seats":4,"target":500,"stack":false}` | `seats` 2-8, `target` 0 (one round), 200 or 500, `stack` = stacking +2/+4. |
 | C → S | `{"t":"join","room":1}` | Takes a free seat while the table is waiting. |
 | S → C | `{"t":"table","room":1,"game":"uno","max":4,"rules":{"target":500,"stack":false},"host":0,"me":2,"state":"waiting","seats":[{"name":"Amir","color":"#22d3ee","bot":false,"level":1},…]}` | Sent to everyone at the table after every change. |
-| C → S | `{"t":"bot","op":"add","level":2}` / `{"t":"bot","op":"remove"}` | Host only, while waiting. `level` 0-3 (Easy … Expert). |
+| C → S | `{"t":"bot","op":"add","level":2}` / `{"t":"bot","op":"remove"}` | Host only, while waiting. `level` 0-4 (Easy … Master). |
 | C → S | `{"t":"begin"}` | Host only, with at least two seats taken. |
 | S → C | `{"t":"start","room":1,"game":"uno","seat":2,"players":[…],"rules":{…}}` | |
 | S → C | `{"t":"uno","view":{…},"ev":[…],"left":24000,"thinking":-1}` | Your view of the table plus the events since the last message. `left` = ms left on your turn (-1 if it is not your turn), `thinking` = computer seat that is about to move. |

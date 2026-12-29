@@ -9,9 +9,11 @@ class QPushButton;
 
 namespace plota {
 
+class LevelPicker;
 class SegmentedControl;
+class ToggleSwitch;
 
-// "New game" dialog: mode (AI / local / online), difficulty, side and clock.
+// "New game" dialog: mode (AI / local / online), difficulty, coach, side and clock.
 class GameSetupOverlay : public Overlay {
     Q_OBJECT
 
@@ -30,10 +32,12 @@ private:
 
     GameKind m_kind;
     SegmentedControl* m_mode = nullptr;
-    SegmentedControl* m_level = nullptr;
+    LevelPicker* m_level = nullptr;
+    ToggleSwitch* m_coach = nullptr;
     SegmentedControl* m_side = nullptr;
     SegmentedControl* m_clock = nullptr;
     QWidget* m_levelRow = nullptr;
+    QWidget* m_coachRow = nullptr;
     QWidget* m_sideRow = nullptr;
     QWidget* m_nameRow = nullptr;
     QWidget* m_clockRow = nullptr;

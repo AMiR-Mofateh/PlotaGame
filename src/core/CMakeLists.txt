@@ -1,17 +1,20 @@
 add_library(plota_core STATIC
     GameTypes.h
-    Search.h
+    Search.h Search.cpp
     IGame.h IGame.cpp
     GameInfo.h GameInfo.cpp
     games/TicTacToe.h games/TicTacToe.cpp
-    games/ConnectFour.h games/ConnectFour.cpp
+    games/UltimateTicTacToe.h games/UltimateTicTacToe.cpp
+    games/ConnectFour.h games/ConnectFour.cpp games/ConnectFourBook.cpp
     games/Othello.h games/Othello.cpp
     games/Gomoku.h games/Gomoku.cpp
     games/Checkers.h games/Checkers.cpp
-    games/Chess.h games/Chess.cpp
+    games/Chess.h games/Chess.cpp games/Openings.cpp
     games/DotsAndBoxes.h games/DotsAndBoxes.cpp
     games/Mancala.h games/Mancala.cpp
     games/Minesweeper.h games/Minesweeper.cpp
+    games/MinesweeperSolver.h games/MinesweeperSolver.cpp
+    games/MinesweeperStages.h games/MinesweeperStages.cpp
     games/Spades.h games/Spades.cpp
     games/Uno.h games/Uno.cpp
     games/UnoDirector.h games/UnoDirector.cpp

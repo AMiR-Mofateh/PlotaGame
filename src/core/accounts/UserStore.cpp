@@ -28,6 +28,12 @@ constexpr int kFormatVersion = 2;
 constexpr int kMaxHistory = 300;
 constexpr int kRecoveryIterations = 20000;
 
+// A win over a computer level earns its badge, as long as nobody helped.
+bool countsAsMastery(const MatchRecord& r)
+{
+    return r.mode == MatchMode::Ai && r.aiLevel >= 0 && r.aiLevel < kAiLevels && (r.rated || !isRatedGame(r.game));
+}
+
 QString tr(const char* text)
 {
     return QCoreApplication::translate("plota::UserStore", text);
@@ -215,6 +221,53 @@ int UserProfile::overallRating() const
 
 // ---------------------------------------------------------------------------
 
+int UserProfile::highestLevelBeaten(const QString& game) const
+{
+    const int mask = progress.value(QStringLiteral("mastery/") + game);
+    int best = -1;
+    for (int level = 0; level < kAiLevels; ++level)
+        if ((mask >> level) & 1)
+            best = level;
+    return best;
+}
+
+int UserProfile::recentRun(const QString& game, int aiLevel) const
+{
+    int run = 0;
+    for (const MatchRecord& r : history) {
+        if (r.game != game || r.mode != MatchMode::Ai)
+            continue;
+        if (r.aiLevel != aiLevel)
+            break;
+        const int step = r.result == QLatin1String("win") ? 1 : (r.result == QLatin1String("loss") ? -1 : 0);
+        if (step == 0 || (run != 0 && (run > 0) != (step > 0)))
+            break;
+        run += step;
+    }
+    return run;
+}
+
+int UserProfile::recommendedLevel(const QString& game) const
+{
+    const auto last = std::find_if(history.begin(), history.end(), [&](const MatchRecord& r) {
+        return r.game == game && r.mode == MatchMode::Ai && r.aiLevel >= 0 && r.aiLevel < kAiLevels;
+    });
+    if (last == history.end()) {
+        // A new game: start gently, unless the results elsewhere speak of an experienced player.
+        const GameStats all = totals();
+        return all.played() >= 12 && overallRating() >= 1350 ? 1 : 0;
+    }
+    // Stay where the games are close; two wins in a row call for more, three losses for less.
+    // At a table of many (UNO) losing is normal, so it takes a longer streak there.
+    const int run = recentRun(game, last->aiLevel);
+    const int patience = game == QLatin1String("uno") ? 6 : 3;
+    if (run >= 2)
+        return std::min(last->aiLevel + 1, kAiLevels - 1);
+    if (run <= -patience)
+        return std::max(last->aiLevel - 1, 0);
+    return last->aiLevel;
+}
+
 UserStore::UserStore(QString dataDir)
     : m_dir(std::move(dataDir))
 {
@@ -272,6 +325,15 @@ bool UserStore::load(QString* error)
         for (auto it = bestTimes.begin(); it != bestTimes.end(); ++it)
             if (it.value().toInt() > 0)
                 u->bestTimes.insert(it.key(), it.value().toInt());
+        const QJsonObject progress = o.value(QStringLiteral("progress")).toObject();
+        for (auto it = progress.begin(); it != progress.end(); ++it)
+            u->progress.insert(it.key(), it.value().toInt());
+        if (!o.contains(QStringLiteral("progress"))) {
+            // Accounts from before 2.3: earn the level badges back from the match history.
+            for (const MatchRecord& r : u->history)
+                if (r.result == QLatin1String("win") && countsAsMastery(r))
+                    u->progress[QStringLiteral("mastery/") + r.game] |= 1 << r.aiLevel;
+        }
         m_users.push_back(std::move(u));
     }
     return true;
@@ -291,6 +353,9 @@ bool UserStore::save(QString* error) const
         QJsonObject bestTimes;
         for (auto it = u->bestTimes.begin(); it != u->bestTimes.end(); ++it)
             bestTimes.insert(it.key(), it.value());
+        QJsonObject progress;
+        for (auto it = u->progress.begin(); it != u->progress.end(); ++it)
+            progress.insert(it.key(), it.value());
         const QJsonObject auth {
             { QStringLiteral("salt"), QString::fromLatin1(u->salt.toBase64()) },
             { QStringLiteral("hash"), QString::fromLatin1(u->passwordHash.toBase64()) },
@@ -311,6 +376,7 @@ bool UserStore::save(QString* error) const
             { QStringLiteral("stats"), stats },
             { QStringLiteral("history"), history },
             { QStringLiteral("bestTimes"), bestTimes },
+            { QStringLiteral("progress"), progress },
         });
     }
     const QJsonObject root {
@@ -488,6 +554,8 @@ int UserStore::recordMatch(UserProfile& user, MatchRecord record, int opponentRa
     }
     record.ratingDelta = delta;
     if (record.result == QLatin1String("win")) {
+        if (countsAsMastery(record))
+            user.progress[QStringLiteral("mastery/") + record.game] |= 1 << record.aiLevel;
         ++st.wins;
         ++st.streak;
         st.bestStreak = std::max(st.bestStreak, st.streak);
@@ -519,8 +587,18 @@ bool UserStore::recordBestTime(UserProfile& user, const QString& key, int ms)
     return true;
 }
 
+bool UserStore::raiseProgress(UserProfile& user, const QString& key, int value)
+{
+    if (user.progress.value(key, 0) >= value)
+        return false;
+    user.progress.insert(key, value);
+    save();
+    return true;
+}
+
 void UserStore::resetStats(UserProfile& user)
 {
+    user.progress.clear();
     user.stats.clear();
     user.history.clear();
     user.bestTimes.clear();

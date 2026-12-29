@@ -33,6 +33,8 @@ public:
     int perspective() const { return m_perspective; }
     void showHint(const Move& m);
 
+    QRectF boardGeometry() const { return boardRect(); } // the board inside this widget
+
     // Widget coordinates a player clicks to make `m` (the origin square when `origin` is true).
     // Used by the input tests; also handy for tutorials / demos.
     virtual QPointF pointForMove(const Move& m, bool origin) const = 0;

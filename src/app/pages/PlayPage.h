@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QWidget>
 
 namespace plota {
@@ -15,9 +16,15 @@ public:
     virtual bool isMatchInProgress() const = 0;
     virtual void requestExit() = 0;  // may ask for confirmation, then emits exitRequested()
     virtual void closeSession() = 0; // abandon silently (e.g. on sign-out)
+    // Full screen: nothing but the game. Pages hide their side panels while it is on.
+    virtual void setImmersive(bool on) { Q_UNUSED(on) }
+    // The colour that sets the mood behind the game.
+    virtual QColor ambience() const { return {}; }
 
 signals:
     void exitRequested(bool toLobby);
+    void immersiveToggled(); // the page's full-screen button
+    void ambienceChanged();
 };
 
 } // namespace plota

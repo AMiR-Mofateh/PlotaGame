@@ -1,6 +1,7 @@
 #include "SpadesSession.h"
 
 #include "AppContext.h"
+#include "GameTypes.h"
 
 #include <QCoreApplication>
 #include <QPointer>
@@ -235,7 +236,7 @@ void SpadesSession::continueAfterHand()
 void SpadesSession::requestHint()
 {
     if (userToBid()) {
-        emit hintReady(Spades::chooseBid(m_game, m_cfg.userSeat, 3, m_seed ^ 0x51ED27ULL), true);
+        emit hintReady(Spades::chooseBid(m_game, m_cfg.userSeat, kAiLevelCount - 1, m_seed ^ 0x51ED27ULL), true);
         return;
     }
     if (!userToPlay())
@@ -248,7 +249,7 @@ void SpadesSession::requestHint()
     auto stop = m_stop;
     QPointer<SpadesSession> self(this);
     QThreadPool::globalInstance()->start([self, snapshot, player, seed, stop, generation, position] {
-        const int card = Spades::chooseCard(snapshot, player, 3, seed, stop.get());
+        const int card = Spades::chooseCard(snapshot, player, kAiLevelCount - 1, seed, stop.get());
         QMetaObject::invokeMethod(qApp, [self, card, generation, position] {
             if (!self || generation != self->m_generation || self->m_game.played() != position || !self->userToPlay())
                 return;

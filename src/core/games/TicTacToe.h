@@ -15,6 +15,9 @@ class TicTacToe {
 public:
     static constexpr GameKind kKind = GameKind::TicTacToe;
     static constexpr bool kChessLike = false;
+    static constexpr bool kReduce = false;
+    static constexpr int kOrderScale = 100;
+    static constexpr double kEvalScale = 2.0;
 
     TicTacToe();
 
@@ -38,6 +41,7 @@ public:
     uint64_t hash() const;
 
     static Move think(const TicTacToe& s, const AiParams& params, const std::atomic<bool>* stop);
+    static Analysis analyze(const TicTacToe& s, int timeMs, const std::atomic<bool>* stop);
 
 private:
     std::array<int8_t, 9> m_cells {};

@@ -21,17 +21,20 @@ class Checkers {
 public:
     static constexpr GameKind kKind = GameKind::Checkers;
     static constexpr bool kChessLike = false;
+    static constexpr bool kReduce = true;
+    static constexpr int kOrderScale = 200;
+    static constexpr double kEvalScale = 95.0;
     static constexpr int kNoProgressLimit = 80;
 
-    // Board values: 0 empty, +1 red man, +2 red king, -1 white man, -2 white king.
     Checkers();
 
     int toMove() const { return m_toMove; }
-    int piece(int square) const { return m_board[square]; }
+    // 0 empty, +1 red man, +2 red king, -1 white man, -2 white king.
+    int piece(int square) const;
     static int ownerOf(int piece) { return piece > 0 ? 0 : (piece < 0 ? 1 : -1); }
     static bool isKing(int piece) { return piece == 2 || piece == -2; }
     int continuationSquare() const { return m_continueFrom; }
-    int pieceCount(int player) const;
+    int pieceCount(int player) const { return popcount64(m_men[size_t(player)] | m_kings[size_t(player)]); }
     static bool isDark(int square) { return ((square / 8) + (square % 8)) % 2 == 1; }
     static int squareNumber(int square); // 1..32 standard numbering, 0 if light square
 
@@ -48,22 +51,30 @@ public:
     int evaluate(int player) const;
     int orderScore(const Move& m) const;
     bool isNoisy(const Move& m) const { return m.flag == 1; }
-    uint64_t hash() const;
+    bool isQuiet() const { return m_continueFrom < 0 && !canCapture(m_toMove); }
+    uint64_t hash() const { return m_hash; }
 
     static Move think(const Checkers& s, const AiParams& params, const std::atomic<bool>* stop);
+    static Analysis analyze(const Checkers& s, int timeMs, const std::atomic<bool>* stop);
+
+    static constexpr int kFeatures = 12;
+    void features(std::array<int, kFeatures>& f) const; // for the player to move
+    int stage() const;                                  // 0 opening .. 2 endgame
 
 private:
-    bool addCaptures(int square, MoveList* out) const; // returns true if any capture exists
-    void addSteps(int square, MoveList& out) const;
-    bool hasAnyMove() const;
+    bool canCapture(int player) const;
+    bool canJumpFrom(int square) const;
+    bool canStep(int player) const;
+    uint64_t pieces(int player) const { return m_men[size_t(player)] | m_kings[size_t(player)]; }
 
-    std::array<int8_t, 64> m_board {};
+    std::array<uint64_t, 2> m_men {};
+    std::array<uint64_t, 2> m_kings {};
+    uint64_t m_hash = 0;
     int8_t m_toMove = 0;
     int8_t m_continueFrom = -1;
     int8_t m_winner = -1;
     int16_t m_noProgress = 0;
     Status m_status = Status::Ongoing;
-    bool m_lastWasCapture = false;
 };
 
 } // namespace plota

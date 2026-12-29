@@ -55,6 +55,7 @@ private:
     void schedule();
     void act();
     void botMove(int seat);
+    void applyDecision(int seat, const uno::Decision& decision);
     void timeout(int seat);
     int delay(int baseMs, int spreadMs);
 

@@ -18,6 +18,9 @@ class DotsAndBoxes {
 public:
     static constexpr GameKind kKind = GameKind::DotsAndBoxes;
     static constexpr bool kChessLike = false;
+    static constexpr bool kReduce = false;
+    static constexpr int kOrderScale = 1000;
+    static constexpr double kEvalScale = 150.0;
     static constexpr int kRows = 5;
     static constexpr int kCols = 5;
     static constexpr int kBoxes = kRows * kCols;
@@ -58,7 +61,22 @@ public:
     bool isSafe(int edge) const; // does not complete a box and does not create a 3-sided box
     int sacrificeCost(int edge) const; // boxes the opponent can grab greedily after `edge`
 
+    // Undrawn regions as chains and loops (boxes joined by missing lines).
+    static constexpr int kMaxRegions = 24;
+    struct Regions {
+        std::array<int8_t, kMaxRegions> size {};
+        std::array<bool, kMaxRegions> loop {};
+        int count = 0;
+        bool simple = true; // no box joins three or more lines
+    };
+    bool regions(Regions& out) const;
+    int safeCount() const;
+    // Final margin for the player to move when only separate chains and loops are left and
+    // nothing can be taken: then the result follows from the theory of the game.
+    bool knownMargin(int& margin) const;
+
     static Move think(const DotsAndBoxes& s, const AiParams& params, const std::atomic<bool>* stop);
+    static Analysis analyze(const DotsAndBoxes& s, int timeMs, const std::atomic<bool>* stop);
 
 private:
     uint64_t m_edges = 0;

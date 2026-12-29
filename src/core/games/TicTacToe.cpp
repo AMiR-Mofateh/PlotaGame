@@ -95,14 +95,20 @@ uint64_t TicTacToe::hash() const
 
 Move TicTacToe::think(const TicTacToe& s, const AiParams& params, const std::atomic<bool>* stop)
 {
-    static constexpr SearchParams kLevels[4] = {
-        { 1, 400, 2, 40, 1, 12 },
-        { 2, 400, 1, 12, 1, 12 },
-        { 9, 800, 0, 0, 1, 12 },
-        { 9, 800, 0, 0, 1, 12 },
+    static constexpr SearchParams kLevels[kAiLevelCount] = {
+        { 1, 400, 2, 25, 1, 10, 1 },
+        { 3, 400, 1, 6, 1, 10, 1 },
+        { 9, 800, 0, 0, 1, 12, 1 },
+        { 9, 800, 0, 0, 1, 12, 1 },
+        { 9, 800, 0, 0, 1, 12, 1 },
     };
     Searcher<TicTacToe> searcher(makeParams(kLevels[clampLevel(params.level)], params), stop);
     return searcher.run(s);
+}
+
+Analysis TicTacToe::analyze(const TicTacToe& s, int timeMs, const std::atomic<bool>* stop)
+{
+    return analyzeBySearch(s, 9, timeMs, 12, stop);
 }
 
 } // namespace plota

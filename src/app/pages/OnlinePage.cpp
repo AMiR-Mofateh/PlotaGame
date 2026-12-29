@@ -266,7 +266,13 @@ QWidget* OnlinePage::buildLobbyView()
     auto* cl = new QVBoxLayout(create);
     cl->setContentsMargins(20, 18, 20, 18);
     cl->setSpacing(10);
-    cl->addWidget(makeLabel(tr("Create a room"), QStringLiteral("h2")));
+    // Hidden while we sit at a table: there is nothing to create then, and the seats need the room.
+    m_createBox = new QWidget;
+    auto* createLayout = new QVBoxLayout(m_createBox);
+    createLayout->setContentsMargins(0, 0, 0, 0);
+    createLayout->setSpacing(10);
+    cl->addWidget(m_createBox);
+    createLayout->addWidget(makeLabel(tr("Create a room"), QStringLiteral("h2")));
     auto* row = new QHBoxLayout;
     row->setSpacing(10);
     m_gameCombo = new QComboBox;
@@ -312,12 +318,12 @@ QWidget* OnlinePage::buildLobbyView()
     unoRow->addWidget(stacking);
     unoLayout->addLayout(unoRow);
     row->addWidget(m_unoOptions, 1);
-    cl->addLayout(row);
+    createLayout->addLayout(row);
     auto* row2 = new QHBoxLayout;
     row2->addStretch();
     m_createBtn = makeButton(tr("Create room"), QStringLiteral("primary"), icons::Icon::Plus, true);
     row2->addWidget(m_createBtn);
-    cl->addLayout(row2);
+    createLayout->addLayout(row2);
 
     // The UNO waiting room: seats, computer players and the host's start button.
     m_tableBox = new QFrame;
@@ -367,6 +373,7 @@ QWidget* OnlinePage::buildLobbyView()
     tl->addLayout(tableButtons);
     cl->addWidget(m_tableBox);
     m_tableBox->hide();
+    m_createBox->show();
     connect(m_addBot, &QPushButton::clicked, this, [this] { m_client->addBot(m_botLevel->currentData().toInt()); });
     connect(m_removeBot, &QPushButton::clicked, this, [this] { m_client->removeBot(); });
     connect(m_startTable, &QPushButton::clicked, this, [this] { m_client->beginGame(); });
@@ -404,6 +411,8 @@ QWidget* OnlinePage::buildLobbyView()
     pl->setContentsMargins(20, 18, 20, 18);
     pl->addWidget(makeLabel(tr("Players online"), QStringLiteral("h2")));
     m_players = new QListWidget;
+    m_players->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_players->setTextElideMode(Qt::ElideRight);
     m_players->setIconSize(QSize(26, 26));
     m_players->setSelectionMode(QAbstractItemView::NoSelection);
     pl->addWidget(m_players);
@@ -414,6 +423,7 @@ QWidget* OnlinePage::buildLobbyView()
     chl->addWidget(makeLabel(tr("Lobby chat"), QStringLiteral("h2")));
     m_lobbyChat = new QListWidget;
     m_lobbyChat->setWordWrap(true);
+    m_lobbyChat->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_lobbyChat->setSelectionMode(QAbstractItemView::NoSelection);
     chl->addWidget(m_lobbyChat, 1);
     auto* inputRow = new QHBoxLayout;
@@ -546,6 +556,7 @@ void OnlinePage::onTable(const QJsonObject& info)
                                       .arg(target, stacking)
                                 : tr("Playing %1, %2. Waiting for the host to start the game...").arg(target, stacking));
     m_tableBox->show();
+    m_createBox->hide();
     m_createBtn->setEnabled(false);
 }
 
@@ -555,6 +566,7 @@ void OnlinePage::leaveTable()
     m_inTable = false;
     m_table = QJsonObject();
     m_tableBox->hide();
+    m_createBox->show();
     m_createBtn->setEnabled(!m_waiting);
 }
 
@@ -596,7 +608,7 @@ void OnlinePage::refreshHostInfo()
     m_hostPort->setEnabled(!running);
     if (running) {
         const QStringList addresses = localAddresses();
-        m_hostInfo->setText(tr("Hosting on port %1 - %2 player(s), %3 room(s).\nFriends can join at: %4")
+        m_hostInfo->setText(tr("Hosting on port %1 - players: %2, rooms: %3.\nFriends can join at: %4")
                                 .arg(m_server->port())
                                 .arg(m_server->clientCount())
                                 .arg(m_server->roomCount())
@@ -663,6 +675,7 @@ void OnlinePage::onDisconnected(const QString& reason)
     m_inTable = false;
     m_table = QJsonObject();
     m_tableBox->hide();
+    m_createBox->show();
     setWaiting(false);
     m_connectStatus->setText(reason);
     if (m_views->currentWidget() == m_lobbyView) {
@@ -743,7 +756,7 @@ void OnlinePage::onLobby(const QJsonArray& rooms, const QJsonArray& players)
                                                               .arg(o.value(QStringLiteral("rating")).toInt())
                                                               .arg(statusText)));
     }
-    m_serverSub->setText(tr("Connected to %1:%2 as %3  -  %4 player(s) online")
+    m_serverSub->setText(tr("Connected to %1:%2 as %3  -  players online: %4")
                              .arg(m_client->hostAddress())
                              .arg(m_client->hostPort())
                              .arg(m_client->playerName())

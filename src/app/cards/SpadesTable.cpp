@@ -27,6 +27,8 @@ constexpr int kFlightMs = 320;
 constexpr int kCollectAnimMs = 430;
 constexpr int kDealAnimMs = 900;
 constexpr int kBubbleMs = 2300;
+constexpr int kFrameMs = 16;  // while something moves
+constexpr int kPulseMs = 100; // how often a glow changes while the table waits
 constexpr qreal kOpponentScale = 0.6;
 const int kSuitOrder[4] = { kSpades, kHearts, kClubs, kDiamonds };
 
@@ -64,28 +66,47 @@ SpadesTable::SpadesTable(QWidget* parent)
     setMouseTracking(true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_clock.start();
-    connect(&app(), &AppContext::settingsChanged, this, qOverload<>(&QWidget::update)); // card theme
-    m_timer->setTimerType(Qt::PreciseTimer); // steady 60 fps on Windows
-    m_timer->setInterval(16);
-    connect(m_timer, &QTimer::timeout, this, [this] {
+    connect(&app(), &AppContext::settingsChanged, this, [this] {
+        m_fans = {}; // the cards may have another back now
         update();
-        if (now() <= m_animateUntil)
-            return;
-        const bool pulsing = m_session && !m_session->isFinished() &&
-                             (m_session->thinkingPlayer() >= 0 || m_session->userToPlay() || m_session->userToBid() || m_hintCard >= 0);
-        if (pulsing)
-            m_timer->setInterval(40);
-        else
-            m_timer->stop();
     });
+    m_timer->setTimerType(Qt::PreciseTimer); // steady 60 fps on Windows
+    m_timer->setInterval(kFrameMs);
+    connect(m_timer, &QTimer::timeout, this, &SpadesTable::tick);
 }
 
 void SpadesTable::animate(int ms)
 {
     m_animateUntil = std::max(m_animateUntil, now() + ms);
-    m_timer->setInterval(16);
-    if (!m_timer->isActive())
-        m_timer->start();
+    m_idle = false;
+    if (!m_timer->isActive() || m_timer->interval() != kFrameMs)
+        m_timer->start(kFrameMs);
+}
+
+void SpadesTable::tick()
+{
+    const bool moving = now() <= m_animateUntil;
+    const bool waiting = m_session && !m_session->isFinished() &&
+                         (m_session->thinkingPlayer() >= 0 || m_session->userToPlay() || m_session->userToBid() || m_hintCard >= 0);
+    if (!m_idle) {
+        update(); // the last of these frames shows how everything has settled
+    } else if (waiting) {
+        // Only the glow of the seat to play and of a hinted card still change, so only they are painted.
+        m_hintFrame = m_hintCard >= 0 && !m_hintFrame;
+        const int seat = m_session->thinkingPlayer() >= 0 ? m_session->thinkingPlayer() : m_session->game().toAct();
+        if (m_hintFrame)
+            update(handArea().adjusted(-20, -cardSize().height() * 0.2 - 16, 20, 20).toAlignedRect());
+        else if (seat >= 0)
+            update(badgeRect(seat).adjusted(-14, -14, 14, 14).toAlignedRect());
+    }
+    if (moving)
+        return;
+    m_idle = true;
+    const int interval = m_hintCard >= 0 ? kPulseMs / 2 : kPulseMs;
+    if (!waiting)
+        m_timer->stop();
+    else if (m_timer->interval() != interval)
+        m_timer->start(interval);
 }
 
 void SpadesTable::setSession(SpadesSession* session)
@@ -352,24 +373,58 @@ void SpadesTable::paintCardAt(QPainter& p, int card, const QPointF& center, qrea
     p.restore();
 }
 
+const QPixmap& SpadesTable::opponentFan(int count)
+{
+    const QSizeF full = cardSize();
+    const QSize card(int(full.width()), int(full.height()));
+    const qreal dpr = devicePixelRatioF();
+    if (card != m_fanCard || !qFuzzyCompare(dpr, m_fanDpr)) {
+        m_fans = {};
+        m_fanCard = card;
+        m_fanDpr = dpr;
+    }
+    QPixmap& pm = m_fans[size_t(std::clamp(count, 0, 13))];
+    if (!pm.isNull())
+        return pm;
+    // Room for the tilted outer cards and their shadows.
+    const QSizeF cs = full * kOpponentScale;
+    const qreal step = cs.width() * 0.3;
+    const qreal diagonal = std::hypot(cs.width(), cs.height());
+    pm = QPixmap((QSizeF((count - 1) * step + diagonal + 16, diagonal + 16) * dpr).toSize());
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+    const QPointF mid(pm.width() / dpr / 2, pm.height() / dpr / 2);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    for (int i = 0; i < count; ++i) {
+        const qreal place = i - (count - 1) / 2.0;
+        paintCardAt(p, -1, mid - QPointF(place * step, 0), 180 + place * 1.2, kOpponentScale, false);
+    }
+    return pm;
+}
+
 void SpadesTable::paintOpponentHand(QPainter& p, int player, int count)
 {
     if (count <= 0)
         return;
-    const QSizeF cs = cardSize() * kOpponentScale;
-    const QPointF a = anchor(player);
-    const int v = visual(player);
-    const qreal step = cs.width() * 0.3;
-    for (int i = 0; i < count; ++i) {
-        const qreal offset = (i - (count - 1) / 2.0) * step;
-        const qreal tilt = (i - (count - 1) / 2.0) * 1.2;
-        if (v == 2)
-            paintCardAt(p, -1, a + QPointF(-offset, 0), 180 + tilt, kOpponentScale, false);
-        else if (v == 1)
-            paintCardAt(p, -1, a + QPointF(0, offset), 90 + tilt, kOpponentScale, false);
-        else
-            paintCardAt(p, -1, a + QPointF(0, -offset), -90 + tilt, kOpponentScale, false);
-    }
+    const QPixmap& fan = opponentFan(count);
+    const qreal dpr = fan.devicePixelRatio();
+    const QPointF corner(-fan.width() / dpr / 2, -fan.height() / dpr / 2);
+    const qreal turn = visual(player) == 1 ? -90 : (visual(player) == 3 ? 90 : 0);
+    const auto place = [&](const QPointF& at) {
+        p.translate(at);
+        p.rotate(turn);
+    };
+    // On whole device pixels the picture stays as crisp as it was drawn.
+    p.save();
+    place(anchor(player));
+    const QPointF at = p.deviceTransform().map(corner);
+    p.restore();
+    p.save();
+    place(anchor(player) + QPointF(std::round(at.x()) - at.x(), std::round(at.y()) - at.y()) / dpr);
+    p.drawPixmap(corner, fan);
+    p.restore();
 }
 
 QRectF SpadesTable::badgeRect(int player) const
@@ -430,7 +485,6 @@ void SpadesTable::paintSeat(QPainter& p, int player)
         name += QStringLiteral(" ") + QString(int(now() / 300) % 3 + 1, QLatin1Char('.'));
     const QRectF nameRect(r.left() + 52, r.top() + 6, r.width() - 58, 22);
     p.drawText(nameRect, Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(name, Qt::ElideRight, int(nameRect.width())));
-    p.setFont(theme::font(8.5, QFont::Medium));
     QString line;
     QColor lineColor = theme::kTextDim;
     const int bid = g.bid(player);
@@ -446,19 +500,30 @@ void SpadesTable::paintSeat(QPainter& p, int player)
     }
     if (g.dealer() == player)
         line = line.isEmpty() ? tr("Dealer") : line + QStringLiteral("  \u00B7  ") + tr("Dealer");
+    // A long line gets a little smaller rather than losing its end.
+    const QRectF lineRect(r.left() + 52, r.top() + 27, r.width() - 60, 20);
+    QFont lineFont = theme::font(8.5, QFont::Medium);
+    const qreal wanted = QFontMetricsF(lineFont).horizontalAdvance(line) + 6;
+    if (wanted > lineRect.width())
+        lineFont = theme::font(std::max(6.8, 8.5 * lineRect.width() / wanted), QFont::Medium);
+    p.setFont(lineFont);
     p.setPen(lineColor);
-    p.drawText(QRectF(r.left() + 52, r.top() + 27, r.width() - 58, 20), Qt::AlignLeft | Qt::AlignVCenter, line);
+    p.drawText(lineRect, Qt::AlignLeft | Qt::AlignVCenter, line);
 }
 
-void SpadesTable::paintEvent(QPaintEvent*)
+// The felt never changes, so it is painted once per size.
+void SpadesTable::ensureBackground()
 {
-    QPainter p(this);
+    const qreal dpr = devicePixelRatioF();
+    const QSize pixels = (QSizeF(size()) * dpr).toSize();
+    if (m_background.size() == pixels && qFuzzyCompare(m_background.devicePixelRatio(), dpr))
+        return;
+    m_background = QPixmap(pixels);
+    m_background.setDevicePixelRatio(dpr);
+    m_background.fill(Qt::transparent);
+    QPainter p(&m_background);
     p.setRenderHint(QPainter::Antialiasing);
-    p.setRenderHint(QPainter::SmoothPixmapTransform);
-    const qint64 t = now();
     const QRectF table = QRectF(rect()).adjusted(4, 4, -4, -4);
-
-    // Felt.
     QRadialGradient felt(QPointF(width() / 2.0, height() * 0.44), std::max(width(), height()) * 0.7);
     felt.setColorAt(0.0, QColor(0x14, 0x7D, 0x55));
     felt.setColorAt(0.55, QColor(0x0D, 0x55, 0x3B));
@@ -476,8 +541,19 @@ void SpadesTable::paintEvent(QPaintEvent*)
         p.setBrush(QColor(255, 255, 255, 14));
         p.drawPath(cardart::suitPath(kSpades, QRectF(c.x() - s / 2, c.y() - s / 2, s, s)));
     }
+}
+
+void SpadesTable::paintEvent(QPaintEvent* event)
+{
+    const QRectF dirty = event->rect();
+    QPainter p(this);
+    ensureBackground();
+    p.drawPixmap(0, 0, m_background);
     if (!m_session)
         return;
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    const qint64 t = now();
     const Spades& g = m_session->game();
     const int user = m_session->userSeat();
 
@@ -491,11 +567,14 @@ void SpadesTable::paintEvent(QPaintEvent*)
     };
 
     // Opponents' hands and all seats.
+    // (Small updates skip what is far away, with a generous margin.)
+    const qreal reach = cardSize().height() * 2.4;
     for (int q = 0; q < 4; ++q)
-        if (q != user)
+        if (q != user && dirty.intersects(QRectF(anchor(q).x() - reach, anchor(q).y() - reach, 2 * reach, 2 * reach)))
             paintOpponentHand(p, q, dealtCount(q));
     for (int q = 0; q < 4; ++q)
-        paintSeat(p, q);
+        if (dirty.intersects(badgeRect(q).adjusted(-14, -14, 14, 14)))
+            paintSeat(p, q);
 
     // Cards flying from the deck while dealing.
     if (deal < 1.0) {
@@ -566,7 +645,8 @@ void SpadesTable::paintEvent(QPaintEvent*)
     }
 
     // The human's hand.
-    const auto layout = handLayout();
+    const QRectF hand = handArea().adjusted(-24, -cardSize().height() * 0.25 - 16, 24, 24);
+    const auto layout = dirty.intersects(hand) ? handLayout() : std::vector<Placed>();
     const bool myTurn = m_session->userToPlay();
     const uint64_t legal = myTurn ? g.legalCards() : 0;
     const QSizeF cs = cardSize();

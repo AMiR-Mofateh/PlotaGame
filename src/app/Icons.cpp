@@ -328,6 +328,64 @@ void paint(QPainter& p, Icon id, const QRectF& rect, const QColor& color, qreal 
         fill = true;
         break;
     }
+    case Icon::Heart:
+        path.moveTo(12, 20.5);
+        path.cubicTo(5, 15.5, 2.5, 12, 2.5, 8.6);
+        path.cubicTo(2.5, 5.6, 4.8, 3.6, 7.4, 3.6);
+        path.cubicTo(9.4, 3.6, 11.1, 4.7, 12, 6.6);
+        path.cubicTo(12.9, 4.7, 14.6, 3.6, 16.6, 3.6);
+        path.cubicTo(19.2, 3.6, 21.5, 5.6, 21.5, 8.6);
+        path.cubicTo(21.5, 12, 19, 15.5, 12, 20.5);
+        fill = true;
+        break;
+    case Icon::Lock:
+        path.addRoundedRect(QRectF(5, 10.5, 14, 10), 2.4, 2.4);
+        path.moveTo(8, 10.5);
+        path.lineTo(8, 8);
+        path.cubicTo(8, 2.8, 16, 2.8, 16, 8);
+        path.lineTo(16, 10.5);
+        break;
+    case Icon::Calendar:
+        path.addRoundedRect(QRectF(3.5, 5, 17, 15.5), 2.6, 2.6);
+        path.addPath(polyline({ { 3.5, 10 }, { 20.5, 10 } }));
+        path.addPath(polyline({ { 8, 3 }, { 8, 6.5 } }));
+        path.addPath(polyline({ { 16, 3 }, { 16, 6.5 } }));
+        path.addPath(polyline({ { 8.5, 15.2 }, { 11, 17.4 }, { 15.8, 13 } }));
+        break;
+    case Icon::Percent:
+        path.addEllipse(QPointF(7, 7), 3, 3);
+        path.addEllipse(QPointF(17, 17), 3, 3);
+        path.addPath(polyline({ { 19, 5 }, { 5, 19 } }));
+        break;
+    case Icon::Expand:
+        path = polyline({ { 4, 9.5 }, { 4, 4 }, { 9.5, 4 } });
+        path.addPath(polyline({ { 14.5, 4 }, { 20, 4 }, { 20, 9.5 } }));
+        path.addPath(polyline({ { 20, 14.5 }, { 20, 20 }, { 14.5, 20 } }));
+        path.addPath(polyline({ { 9.5, 20 }, { 4, 20 }, { 4, 14.5 } }));
+        break;
+    case Icon::Collapse:
+        path = polyline({ { 9.5, 4 }, { 9.5, 9.5 }, { 4, 9.5 } });
+        path.addPath(polyline({ { 20, 9.5 }, { 14.5, 9.5 }, { 14.5, 4 } }));
+        path.addPath(polyline({ { 14.5, 20 }, { 14.5, 14.5 }, { 20, 14.5 } }));
+        path.addPath(polyline({ { 4, 14.5 }, { 9.5, 14.5 }, { 9.5, 20 } }));
+        break;
+    case Icon::Panel:
+        path.addRoundedRect(QRectF(3, 4.5, 18, 15), 2.6, 2.6);
+        path.addPath(polyline({ { 14.5, 4.5 }, { 14.5, 19.5 } }));
+        break;
+    case Icon::Coach:
+        // A graduation cap.
+        path = polyline({ { 12, 4.5 }, { 22, 9.2 }, { 12, 14 }, { 2, 9.2 } }, true);
+        path.moveTo(6.2, 11.4);
+        path.lineTo(6.2, 16);
+        path.cubicTo(8, 19.4, 16, 19.4, 17.8, 16);
+        path.lineTo(17.8, 11.4);
+        path.addPath(polyline({ { 22, 9.2 }, { 22, 15 } }));
+        break;
+    case Icon::Chart:
+        path = polyline({ { 4, 4 }, { 4, 20 }, { 20, 20 } });
+        path.addPath(polyline({ { 7.5, 15.5 }, { 11, 10.5 }, { 14, 13 }, { 19, 6.5 } }));
+        break;
     case Icon::Spark:
         path.moveTo(12, 3);
         path.cubicTo(12.8, 9, 15, 11.2, 21, 12);

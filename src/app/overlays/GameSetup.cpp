@@ -5,6 +5,7 @@
 #include "Theme.h"
 #include "widgets/Controls.h"
 #include "widgets/GameArt.h"
+#include "widgets/LevelPicker.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -58,8 +59,7 @@ SessionConfig makeSessionConfig(GameKind kind, MatchMode mode, int aiLevel, int 
         ai.aiLevel = std::clamp(aiLevel, 0, kAiLevels - 1);
         ai.name = QCoreApplication::translate("plota::GameSetup", "Plota AI (%1)").arg(aiLevelName(ai.aiLevel));
         ai.rating = aiRating(ai.aiLevel);
-        static const QColor kAiColors[4] = { QColor(0x34, 0xD3, 0x99), QColor(0x60, 0xA5, 0xFA), QColor(0xF5, 0x9E, 0x0B), QColor(0xF4, 0x3F, 0x5E) };
-        ai.color = kAiColors[ai.aiLevel];
+        ai.color = theme::levelColor(ai.aiLevel);
         cfg.seats[userSeat] = me;
         cfg.seats[userSeat ^ 1] = ai;
         cfg.userSeat = userSeat;
@@ -86,7 +86,7 @@ GameSetupOverlay::GameSetupOverlay(QWidget* host, GameKind kind)
     auto* header = new QHBoxLayout;
     header->setSpacing(18);
     auto* art = new GameArtWidget(kind);
-    art->setFixedSize(170, 112);
+    art->setFixedSize(150, 96);
     header->addWidget(art);
     auto* titles = new QVBoxLayout;
     titles->setSpacing(4);
@@ -109,9 +109,7 @@ GameSetupOverlay::GameSetupOverlay(QWidget* host, GameKind kind)
     m_mode->addOption(tr("Online"), int(MatchMode::Online));
     layout->addWidget(labeledRow(tr("Mode"), m_mode));
 
-    m_level = new SegmentedControl;
-    for (int i = 0; i < kAiLevels; ++i)
-        m_level->addOption(aiLevelName(i), i);
+    m_level = new LevelPicker(QString::fromLatin1(info.id));
     m_levelRow = labeledRow(tr("Difficulty"), m_level);
     layout->addWidget(m_levelRow);
 
@@ -137,6 +135,22 @@ GameSetupOverlay::GameSetupOverlay(QWidget* host, GameKind kind)
     m_clockRow = labeledRow(tr("Time control"), m_clock);
     layout->addWidget(m_clockRow);
 
+    m_coachRow = new QWidget;
+    auto* coachLayout = new QHBoxLayout(m_coachRow);
+    coachLayout->setContentsMargins(0, 0, 0, 0);
+    coachLayout->setSpacing(12);
+    auto* coachTexts = new QVBoxLayout;
+    coachTexts->setSpacing(0);
+    coachTexts->addWidget(makeLabel(tr("Coach")));
+    auto* coachDetail = makeLabel(tr("Warns you before big mistakes. Such games are not rated."), QStringLiteral("muted"));
+    coachDetail->setWordWrap(true);
+    coachTexts->addWidget(coachDetail);
+    coachLayout->addLayout(coachTexts, 1);
+    m_coach = new ToggleSwitch;
+    m_coach->setChecked(app().coachEnabled());
+    coachLayout->addWidget(m_coach, 0, Qt::AlignVCenter);
+    layout->addWidget(m_coachRow);
+
     m_onlineNote = makeLabel(tr("Host a server or join one on your network from the Online page, then create a room for this game."),
                              QStringLiteral("dim"));
     m_onlineNote->setWordWrap(true);
@@ -154,12 +168,13 @@ GameSetupOverlay::GameSetupOverlay(QWidget* host, GameKind kind)
 
     // Restore last choices for this game.
     m_mode->selectData(app().value(settingsKey("mode"), int(MatchMode::Ai)).toInt());
-    m_level->selectData(app().value(settingsKey("level"), 1).toInt());
+    m_level->setLevel(app().value(settingsKey("level"), m_level->level()).toInt()); // otherwise the suggested one
     m_side->selectData(app().value(settingsKey("side"), 0).toInt());
     m_clock->selectData(app().value(settingsKey("clock"), 0).toInt());
     m_player2->setText(app().value(QStringLiteral("setup/player2")).toString());
 
     connect(m_mode, &SegmentedControl::currentIndexChanged, this, &GameSetupOverlay::updateVisibility);
+    connect(m_level, &LevelPicker::levelChanged, this, &GameSetupOverlay::updateVisibility); // the text may need another line
     connect(cancel, &QPushButton::clicked, this, [this] { dismiss(0); });
     connect(m_start, &QPushButton::clicked, this, &GameSetupOverlay::accept);
     connect(rules, &QPushButton::clicked, this, [this] { emit rulesRequested(m_kind); });
@@ -175,6 +190,7 @@ void GameSetupOverlay::updateVisibility()
 {
     const auto mode = MatchMode(m_mode->currentData().toInt());
     m_levelRow->setVisible(mode == MatchMode::Ai);
+    m_coachRow->setVisible(mode == MatchMode::Ai);
     m_sideRow->setVisible(mode == MatchMode::Ai);
     m_nameRow->setVisible(mode == MatchMode::Local);
     m_clockRow->setVisible(mode != MatchMode::Online);
@@ -187,7 +203,7 @@ void GameSetupOverlay::accept()
 {
     const auto mode = MatchMode(m_mode->currentData().toInt());
     app().setValue(settingsKey("mode"), int(mode));
-    app().setValue(settingsKey("level"), m_level->currentData().toInt());
+    app().setValue(settingsKey("level"), m_level->level());
     app().setValue(settingsKey("side"), m_side->currentData().toInt());
     app().setValue(settingsKey("clock"), m_clock->currentData().toInt());
     app().setValue(QStringLiteral("setup/player2"), m_player2->text());
@@ -197,8 +213,12 @@ void GameSetupOverlay::accept()
         return;
     }
     const ClockOption clock = kClocks[std::clamp(m_clock->currentData().toInt(), 0, 4)];
-    const SessionConfig cfg = makeSessionConfig(m_kind, mode, m_level->currentData().toInt(), m_side->currentData().toInt(),
-                                                clock.base, clock.inc, m_player2->text());
+    SessionConfig cfg = makeSessionConfig(m_kind, mode, m_level->level(), m_side->currentData().toInt(), clock.base, clock.inc,
+                                          m_player2->text());
+    if (mode == MatchMode::Ai) {
+        app().setCoachEnabled(m_coach->isChecked());
+        cfg.coach = m_coach->isChecked();
+    }
     dismiss(1);
     emit startRequested(cfg);
 }

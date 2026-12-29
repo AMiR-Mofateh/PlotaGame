@@ -14,7 +14,7 @@ public:
     int theme() const { return m_theme; }
     void setTheme(int theme);
     QSize sizeHint() const override;
-    QSize minimumSizeHint() const override { return sizeHint(); }
+    QSize minimumSizeHint() const override { return { 440, sizeHint().height() }; }
 
 signals:
     void themeChosen(int theme);

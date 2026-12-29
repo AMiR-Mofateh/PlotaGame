@@ -91,7 +91,9 @@ QFrame* gameStatCard(GameKind kind, const GameStats& s, const UserProfile* user)
     auto* top = new QHBoxLayout;
     top->addWidget(makeLabel(gameInfo(kind).name(), QStringLiteral("h3")), 1);
     QString ratingText = s.played() ? QString::number(s.rating) : QStringLiteral("-");
-    if (!gameInfo(kind).isRated()) {
+    if (kind == GameKind::Uno) {
+        ratingText = s.played() ? QStringLiteral("%1%").arg(qRound(100.0 * s.wins / s.played())) : QStringLiteral("-"); // unrated
+    } else if (kind == GameKind::Minesweeper) {
         // Solo game: show the best time of the hardest level that was cleared.
         ratingText = QStringLiteral("-");
         for (int level = kMinesweeperLevels - 1; user && level >= 0; --level) {
@@ -264,12 +266,7 @@ void ProfilePage::refresh()
         const QString resultText = r.result == QLatin1String("win") ? tr("Win") : r.result == QLatin1String("draw") ? tr("Draw") : tr("Loss");
         m_history->setItem(row, 0, cell(QLocale().toString(r.date, QLocale::ShortFormat), theme::kTextDim));
         m_history->setItem(row, 1, cell(kind ? gameInfo(*kind).name() : r.game));
-        QString opponent = r.opponent;
-        if (kind == GameKind::Minesweeper) {
-            for (int level = 0; level < kMinesweeperLevels; ++level)
-                if (r.opponent == QLatin1String(minesweeperLevel(level).id))
-                    opponent = MinesweeperPage::levelName(level);
-        }
+        const QString opponent = kind == GameKind::Minesweeper ? MinesweeperPage::recordTitle(r) : r.opponent;
         m_history->setItem(row, 2, cell(opponent));
         m_history->setItem(row, 3, cell(modeName(r.mode), theme::kTextDim));
         m_history->setItem(row, 4, cell(resultText, resultColor));

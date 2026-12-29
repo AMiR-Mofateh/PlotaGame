@@ -39,6 +39,8 @@ public:
     bool isMatchInProgress() const override;
     void requestExit() override;
     void closeSession() override;
+    void setImmersive(bool on) override;
+    QColor ambience() const override;
 
     UnoController* controller() const { return m_controller; }
     LocalUnoSession* localSession() const;
@@ -66,6 +68,7 @@ private:
     void refreshScores();
     void appendLog(const QString& line, const QColor& color = QColor());
     void describe(const uno::Event& e);
+    void showHint(const uno::Decision& d);
     void showRoundSummary();
     void showGameOver();
     void record(bool won, const QString& reason);
@@ -94,7 +97,10 @@ private:
 
     bool m_unoArmed = false;
     bool m_recorded = false;
+    bool m_newBadge = false;
     bool m_over = false;
+    quint64 m_hintToken = 0; // a hint for an earlier position is thrown away
+    QWidget* m_side = nullptr;
     int m_level = 1;
     int m_opponents = 3;
     uno::Rules m_rules;

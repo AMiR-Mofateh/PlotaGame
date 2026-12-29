@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -91,6 +92,9 @@ struct PlayerView {
     std::vector<int> roundPoints;
     std::vector<uint8_t> unoCalled;
     std::vector<uint8_t> lacks; // colours each player is known not to hold (bit mask)
+    // How often each card (by code) lies in the discard pile. Everyone at the table can see this;
+    // it is only used by the computer players and not sent over the network.
+    std::array<uint8_t, 80> seen {};
 
     bool myTurn() const { return (phase == Phase::Turn || phase == Phase::Drawn) && current == seat; }
     bool canPlay(int handIndex) const;
@@ -189,7 +193,10 @@ struct Decision {
     int color = NoColor;
     bool callUno = false;
 };
+// Levels 0-2 use rules of thumb; 3 (expert) and 4 (master) also deal the unseen cards at random
+// many times and play every option out. That takes a few dozen milliseconds: call it from a thread.
 Decision decide(const PlayerView& view, int level, uint64_t seed);
+constexpr int kThinkingLevel = 3; // from here on decide() simulates
 // Chance that a computer player notices a missed UNO call and catches it.
 double catchChance(int level);
 

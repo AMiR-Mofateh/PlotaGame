@@ -6,9 +6,11 @@
 #include <QMainWindow>
 #include <QMap>
 
+class QBoxLayout;
+class QButtonGroup;
+class QFrame;
 class QLabel;
 class QPushButton;
-class QButtonGroup;
 
 namespace plota {
 
@@ -52,8 +54,12 @@ public:
     GameClient* client() const { return m_client; }
     OnlinePage* onlinePage() const { return m_online; }
     Page currentPage() const { return m_current; }
+    // Full screen without the navigation bar while a game is open (F11).
+    void setImmersive(bool on);
+    bool isImmersive() const { return m_immersive; }
 
 protected:
+    void keyPressEvent(QKeyEvent* event) override;
     void showEvent(QShowEvent* event) override;
     void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
@@ -66,12 +72,22 @@ private:
     void applyDarkTitleBar();
     PlayPage* playPage(Page page) const;
     void leavePlayPage(bool toLobby);
+    void setRail(bool on); // slim sidebar with icons only, so the board gets the room
+    void toggleFullScreen();
+    void updateBackdrop();
 
-    QWidget* m_root = nullptr;
+    class Backdrop;
+    Backdrop* m_root = nullptr;
     FadeStack* m_top = nullptr;
     AuthPage* m_auth = nullptr;
     QWidget* m_shell = nullptr;
     FadeStack* m_pages = nullptr;
+    QFrame* m_sidebar = nullptr;
+    QFrame* m_chip = nullptr; // the signed-in player at the bottom of the sidebar
+    QList<QWidget*> m_railHidden; // texts that do not fit into the slim sidebar
+    bool m_rail = false;
+    bool m_immersive = false;
+    bool m_wasMaximized = false;
     QButtonGroup* m_navGroup = nullptr;
     QMap<Page, QPushButton*> m_nav;
     HomePage* m_home = nullptr;

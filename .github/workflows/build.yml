@@ -121,9 +121,12 @@ jobs:
             dist/Plota-*-Portable.zip
           if-no-files-found: error
 
+  # Releases ship Windows builds only. The Linux and macOS packages are still built on request
+  # (Actions -> Build, test & release -> Run workflow).
   linux:
     name: Linux x86_64 (AppImage)
     needs: version
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -188,6 +191,7 @@ jobs:
   macos:
     name: macOS universal (DMG)
     needs: version
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -243,7 +247,7 @@ jobs:
 
   release:
     name: Publish GitHub release
-    needs: [version, windows, linux, macos]
+    needs: [version, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

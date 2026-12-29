@@ -9,12 +9,15 @@
 #include "games/Mancala.h"
 #include "games/Othello.h"
 #include "games/TicTacToe.h"
+#include "games/UltimateTicTacToe.h"
 
 #include <QElapsedTimer>
+#include <QSet>
 #include <QtTest>
 
-#include <random>
 #include <cmath>
+#include <functional>
+#include <random>
 #include <utility>
 
 using namespace plota;
@@ -433,6 +436,332 @@ private slots:
         const Move m = game.think(AiParams { 3, 1u, 0 }, &stop);
         QVERIFY(game.isLegal(m));
         QVERIFY(timer.elapsed() < 1000);
+    }
+
+    void openingBookIsPlayable()
+    {
+        QVERIFY(openings::lineCount() > 60);
+        int named = 0;
+        for (int i = 0; i < openings::lineCount(); ++i) {
+            ChessGame game;
+            const QStringList moves = openings::lineMoves(i).split(QLatin1Char(' '));
+            for (const QString& text : moves) {
+                const QByteArray t = text.toLatin1();
+                const Move m = chessMove(game, t.left(2).constData(), t.mid(2, 2).constData());
+                QVERIFY2(m.isValid(), qPrintable(QStringLiteral("line %1: %2").arg(i).arg(text)));
+                QVERIFY(openings::isBookMove(stateOf<ChessPosition>(game), m));
+                game.play(m);
+            }
+            named += openings::nameOf(stateOf<ChessPosition>(game)).isEmpty() ? 0 : 1;
+        }
+        QVERIFY(named > 40);
+        // The first answers come from the book, different seeds give different openings.
+        QSet<int> first;
+        for (uint32_t seed = 1; seed < 60; ++seed) {
+            const Move m = openings::bookMove(ChessPosition(), seed);
+            QVERIFY(m.isValid());
+            first.insert(m.to);
+        }
+        QVERIFY(first.size() >= 3);
+    }
+
+    void connectFourBookNeverRunsDry()
+    {
+        // Whatever the opponent does, the book answers the first four moves of the first player and
+        // the first three of the second; mirrored positions get mirrored replies.
+        std::mt19937 rng(11);
+        for (int game = 0; game < 400; ++game) {
+            const int side = game % 2;
+            ConnectFour a;
+            ConnectFour mirrored;
+            while (a.status() == Status::Ongoing && a.moveCount() <= 6) {
+                int column = 0;
+                if (a.toMove() == side) {
+                    column = a.bookColumn();
+                    QVERIFY(column >= 0);
+                    const int other = mirrored.bookColumn();
+                    QVERIFY(other >= 0);
+                    if (column != other) // symmetric positions may keep the same side
+                        QCOMPARE(other, 6 - column);
+                    MoveList legal;
+                    a.generate(legal);
+                    QVERIFY(legal.contains(Move(-1, column)));
+                } else {
+                    MoveList legal;
+                    a.generate(legal);
+                    column = legal[int(rng() % uint32_t(legal.size()))].to;
+                }
+                a.play(Move(-1, column));
+                mirrored.play(Move(-1, 6 - column));
+            }
+        }
+    }
+
+    void connectFourSolverMatchesBruteForce()
+    {
+        // Late positions are small enough to be played out completely.
+        std::function<int(const ConnectFour&)> outcome = [&](const ConnectFour& s) -> int {
+            if (s.status() == Status::Draw)
+                return 0;
+            if (s.status() == Status::Win)
+                return s.winner() == s.toMove() ? 1 : -1;
+            int best = -1;
+            MoveList legal;
+            s.generate(legal);
+            for (const Move& m : legal) {
+                ConnectFour next = s;
+                next.play(m);
+                const int value = next.toMove() == s.toMove() ? outcome(next) : -outcome(next);
+                best = std::max(best, value);
+                if (best == 1)
+                    break;
+            }
+            return best;
+        };
+        std::mt19937 rng(3);
+        int checked = 0;
+        for (int tries = 0; tries < 4000 && checked < 25; ++tries) {
+            ConnectFour s;
+            while (s.status() == Status::Ongoing && s.moveCount() < 29) {
+                MoveList legal;
+                s.generate(legal);
+                s.play(legal[int(rng() % uint32_t(legal.size()))]);
+            }
+            if (s.status() != Status::Ongoing)
+                continue;
+            std::atomic<bool> stop(false);
+            const std::vector<ScoredMove> solved = s.solveExactly(4000, 1, &stop);
+            QVERIFY(!solved.empty());
+            const int value = solved.front().score > 0 ? 1 : (solved.front().score < 0 ? -1 : 0);
+            QCOMPARE(value, outcome(s));
+            ++checked;
+        }
+        QVERIFY(checked >= 20);
+    }
+
+    void connectFourMasterWinsMovingFirst()
+    {
+        // In theory the first player always wins; the Master knows how.
+        std::mt19937 rng(21);
+        ConnectFour s;
+        std::atomic<bool> stop(false);
+        while (s.status() == Status::Ongoing) {
+            if (s.toMove() == 0) {
+                s.play(ConnectFour::think(s, AiParams { 4, uint32_t(rng()), 0 }, &stop));
+            } else {
+                s.play(ConnectFour::think(s, AiParams { 1, uint32_t(rng()), 40 }, &stop));
+            }
+        }
+        QCOMPARE(s.winner(), 0);
+    }
+
+    void othelloEndgameIsExact()
+    {
+        std::function<int(const Othello&)> margin = [&](const Othello& s) -> int {
+            if (s.status() != Status::Ongoing)
+                return s.score(s.toMove()) - s.score(s.toMove() ^ 1);
+            int best = -100;
+            MoveList legal;
+            s.generate(legal);
+            for (const Move& m : legal) {
+                Othello next = s;
+                next.play(m);
+                best = std::max(best, next.toMove() == s.toMove() ? margin(next) : -margin(next));
+            }
+            return best;
+        };
+        std::mt19937 rng(8);
+        int checked = 0;
+        for (int tries = 0; tries < 200 && checked < 12; ++tries) {
+            Othello s;
+            while (s.status() == Status::Ongoing && s.score(0) + s.score(1) < 57) {
+                MoveList legal;
+                s.generate(legal);
+                s.play(legal[int(rng() % uint32_t(legal.size()))]);
+            }
+            if (s.status() != Status::Ongoing)
+                continue;
+            std::atomic<bool> stop(false);
+            const Move m = Othello::think(s, AiParams { 4, 1, 3000 }, &stop);
+            const int player = s.toMove();
+            Othello next = s;
+            next.play(m);
+            const int reached = next.toMove() == player ? margin(next) : -margin(next);
+            const int best = margin(s);
+            // The best result counts; the exact number of discs only breaks ties between wins.
+            QCOMPARE(reached > 0 ? 1 : (reached < 0 ? -1 : 0), best > 0 ? 1 : (best < 0 ? -1 : 0));
+            ++checked;
+        }
+        QVERIFY(checked >= 8);
+    }
+
+    void dotsAnalysisIsHonest()
+    {
+        // The final margin with perfect play from both sides, by brute force.
+        std::function<int(const DotsAndBoxes&, int)> margin = [&](const DotsAndBoxes& s, int player) -> int {
+            if (s.status() != Status::Ongoing)
+                return s.score(player) - s.score(player ^ 1);
+            const bool mine = s.toMove() == player;
+            int best = mine ? -100 : 100;
+            MoveList legal;
+            s.generate(legal);
+            for (const Move& m : legal) {
+                DotsAndBoxes next = s;
+                next.play(m);
+                const int value = margin(next, player);
+                best = mine ? std::max(best, value) : std::min(best, value);
+            }
+            return best;
+        };
+        std::mt19937 rng(17);
+        std::atomic<bool> stop(false);
+        int blamed = 0;
+        for (int game = 0; game < 30; ++game) {
+            DotsAndBoxes s;
+            while (s.status() == Status::Ongoing && s.edgesDrawn() < 52) {
+                MoveList legal;
+                s.generate(legal);
+                s.play(legal[int(rng() % uint32_t(legal.size()))]);
+            }
+            if (s.status() != Status::Ongoing)
+                continue;
+            const int player = s.toMove();
+            const Analysis a = DotsAndBoxes::analyze(s, 400, &stop);
+            const bool winning = margin(s, player) > 0;
+            const auto chance = [](int score) { return scoreToChance(score, DotsAndBoxes::kEvalScale); };
+            QCOMPARE(chance(a.moves.front().score) > 0.5, winning);
+            for (const ScoredMove& move : a.moves) {
+                DotsAndBoxes next = s;
+                next.play(move.move);
+                const bool keeps = margin(next, player) > 0;
+                // Nobody is blamed in a lost position or for a move that still wins.
+                if (!winning || keeps)
+                    QVERIFY(chance(a.moves.front().score) - chance(move.score) < 0.1);
+                else if (chance(a.moves.front().score) - chance(move.score) > 0.5)
+                    ++blamed;
+            }
+        }
+        QVERIFY(blamed > 20); // real mistakes are found
+    }
+
+    void ultimateRules()
+    {
+        UltimateTicTacToe s;
+        MoveList legal;
+        s.generate(legal);
+        QCOMPARE(legal.size(), 81); // X starts anywhere
+        s.play(Move(-1, 4 * 9 + 2)); // middle board, top right cell ...
+        QCOMPARE(s.activeBoard(), 2); // ... sends O to the top right board
+        legal.clear();
+        s.generate(legal);
+        QCOMPARE(legal.size(), 9);
+        for (const Move& m : legal)
+            QCOMPARE(m.to / 9, 2);
+
+        // Win the top left board with X while O is sent around harmlessly.
+        UltimateTicTacToe w;
+        const int moves[] = { 0 * 9 + 1, 1 * 9 + 0, 0 * 9 + 2, 2 * 9 + 0, 0 * 9 + 0 };
+        for (int to : moves) {
+            MoveList now;
+            w.generate(now);
+            QVERIFY(now.contains(Move(-1, to)));
+            w.play(Move(-1, to));
+        }
+        QCOMPARE(w.boardWinner(0), 0);
+        QCOMPARE(w.score(0), 1);
+        QCOMPARE(w.activeBoard(), -1); // sent to a finished board: play anywhere
+        MoveList free;
+        w.generate(free);
+        for (const Move& m : free)
+            QVERIFY(m.to / 9 != 0);
+        QVERIFY(free.size() > 60);
+
+        // Full games always end with a proper result.
+        std::mt19937 rng(5);
+        for (int game = 0; game < 200; ++game) {
+            UltimateTicTacToe g;
+            int plies = 0;
+            while (g.status() == Status::Ongoing) {
+                MoveList now;
+                g.generate(now);
+                QVERIFY(!now.empty());
+                g.play(now[int(rng() % uint32_t(now.size()))]);
+                QVERIFY(++plies <= 81);
+            }
+            if (g.status() == Status::Win && g.winLine()[0] >= 0)
+                for (int board : g.winLine())
+                    QCOMPARE(g.boardWinner(board), g.winner());
+            else if (g.status() == Status::Win)
+                QVERIFY(g.score(g.winner()) > g.score(g.winner() ^ 1));
+            else
+                QCOMPARE(g.score(0), g.score(1));
+        }
+    }
+
+    void analysisRanksEveryMove()
+    {
+        for (GameKind kind : boardGames()) {
+            auto game = createGame(kind);
+            std::mt19937 rng(uint32_t(kind) + 40);
+            std::atomic<bool> stop(false);
+            for (int ply = 0; ply < 40 && !game->isOver(); ++ply) {
+                MoveList legal;
+                game->legalMoves(legal);
+                if (ply % 9 == 4) {
+                    const Analysis a = game->analyze(60, &stop);
+                    QVERIFY2(a.isValid(), gameInfo(kind).id);
+                    if (kind == GameKind::Gomoku) // only the moves near the action
+                        QVERIFY(int(a.moves.size()) <= legal.size());
+                    else
+                        QCOMPARE(int(a.moves.size()), legal.size());
+                    double last = 1.0;
+                    for (const ScoredMove& s : a.moves) {
+                        QVERIFY(legal.contains(s.move));
+                        const double chance = game->winChance(s.score);
+                        QVERIFY(chance >= 0.0 && chance <= last + 1e-9);
+                        last = chance;
+                    }
+                }
+                game->play(legal[int(rng() % uint32_t(legal.size()))]);
+            }
+        }
+    }
+
+    void everyLevelPlaysLegally()
+    {
+        for (GameKind kind : boardGames()) {
+            for (int level = 0; level < kAiLevels; ++level) {
+                QVERIFY(!aiLevelName(level).isEmpty());
+                QVERIFY(!aiLevelDescription(level).isEmpty());
+                auto game = createGame(kind);
+                std::atomic<bool> stop(false);
+                for (int ply = 0; ply < 8 && !game->isOver(); ++ply) {
+                    const Move m = game->think(AiParams { level, uint32_t(ply + 1), 60 }, &stop);
+                    QVERIFY2(game->isLegal(m), gameInfo(kind).id);
+                    game->play(m);
+                }
+            }
+            QVERIFY(gameInfo(kind).tips().size() >= 3);
+        }
+        for (int level = 1; level < kAiLevels; ++level)
+            QVERIFY(aiRating(level) > aiRating(level - 1));
+    }
+
+    void strongerLevelsWinMoreOften()
+    {
+        // A quick sanity check of the ladder: Hard against Easy, both sides, a few games each.
+        for (GameKind kind : { GameKind::Checkers, GameKind::Othello, GameKind::Gomoku, GameKind::UltimateTicTacToe }) {
+            double points = 0;
+            for (int g = 0; g < 6; ++g) {
+                auto game = createGame(kind);
+                std::atomic<bool> stop(false);
+                const int hard = g % 2;
+                for (int ply = 0; ply < 220 && !game->isOver(); ++ply)
+                    game->play(game->think(AiParams { game->toMove() == hard ? 2 : 0, uint32_t(100 * g + ply + 1), 60 }, &stop));
+                points += !game->isOver() || game->status() == Status::Draw ? 0.5 : (game->winner() == hard ? 1.0 : 0.0);
+            }
+            QVERIFY2(points >= 4.5, gameInfo(kind).id);
+        }
     }
 
     void gameIdsRoundTrip()

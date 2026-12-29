@@ -7,6 +7,7 @@
 #include <array>
 #include <bit>
 #include <cstdint>
+#include <vector>
 
 namespace plota {
 
@@ -24,9 +25,10 @@ enum class GameKind : int {
     Minesweeper, // single player puzzle
     Spades,      // four-player partnership card game
     Uno,         // 2-8 players, offline against the computer or online
+    UltimateTicTacToe,
 };
-constexpr int kGameCount = 11;
-constexpr int kBoardGameCount = 8; // the two-player games driven by IGame (AI, hot-seat, online, replays)
+constexpr int kGameCount = 12;
+constexpr int kBoardGameCount = 9; // the two-player games driven by IGame (AI, hot-seat, online, replays)
 
 enum class Status : uint8_t { Ongoing, Win, Draw };
 
@@ -54,9 +56,12 @@ struct Move {
 
 constexpr int kMaxMoves = 256;
 
-// Fixed capacity move container that lives on the stack (no allocations in the AI).
+// Fixed capacity move container that lives on the stack (no allocations in the AI). The storage is
+// deliberately left uninitialised: the search creates one per node.
 class MoveList {
 public:
+    MoveList() {}
+
     void push(const Move& m)
     {
         if (m_count < kMaxMoves)
@@ -75,15 +80,40 @@ public:
     void truncate(int n) { m_count = std::min(m_count, std::max(0, n)); }
 
 private:
-    std::array<Move, kMaxMoves> m_moves {};
+    union {
+        std::array<Move, kMaxMoves> m_moves;
+    };
     int m_count = 0;
 };
 
+constexpr int kAiLevelCount = 5; // easy, medium, hard, expert, master
+
 // Parameters handed to a game's AI entry point.
 struct AiParams {
-    int level = 1;          // 0 = easy, 1 = medium, 2 = hard, 3 = expert
+    int level = 1;          // 0 = easy, 1 = medium, 2 = hard, 3 = expert, 4 = master
     uint32_t seed = 1;      // deterministic randomness for reproducible tests
     int maxTimeMs = 0;      // optional cap (e.g. when the AI is low on clock), 0 = none
+};
+
+// The legal moves with their search scores for the player to move, best first. Gomoku only lists the
+// moves near the action. Scores are in the game's own units; IGame::winChance() turns them into a
+// 0..1 probability.
+struct ScoredMove {
+    Move move;
+    int score = 0;
+};
+struct Analysis {
+    std::vector<ScoredMove> moves;
+    int depth = 0;
+
+    bool isValid() const { return !moves.empty(); }
+    const ScoredMove* find(const Move& m) const
+    {
+        for (const ScoredMove& s : moves)
+            if (s.move == m)
+                return &s;
+        return nullptr;
+    }
 };
 
 inline int popcount64(uint64_t x) { return std::popcount(x); }

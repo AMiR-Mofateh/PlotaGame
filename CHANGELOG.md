@@ -1,5 +1,51 @@
 # Changelog
 
+## 2.3.0 - Harder games, a coach, and a new Minesweeper
+
+From this version on, releases are made for Windows. The code still builds on Linux and macOS.
+
+### Added
+- **A fifth level, Master**, above Expert in every game: more thinking time, several processor cores and exact endgames. In
+  Connect Four it plays from a perfect opening book and an exact solver.
+- **Ultimate Tic-Tac-Toe**: nine boards in one, where your cell decides on which board your opponent must play. Against
+  the computer, for two players or online.
+- **Minesweeper campaign**: 60 stages in six worlds with their own look, special shapes (heart, skull, crown, ring ...),
+  three lives and up to three stars per stage. Every stage can be solved by logic alone.
+- **Field of the day**: the same field for everybody, harder towards the end of the week, with a streak and seven days to
+  catch up.
+- **Classic Minesweeper** has two new sizes (Master 30x20 with 130 mines, Nightmare 30x24 with 175), a custom size and four
+  kinds of fields: Luck, Fair, Tricky (now and then several numbers have to be combined) and Fiendish (long chains of
+  reasoning). The last three never need a guess.
+- Minesweeper help: **explained hints** that mark the numbers and say why a tile is safe or a mine, a **risk map** with the
+  exact chance of a mine on every tile, **quick flags** (click a number to flag its obvious mines), a **second chance** after
+  a mine, and an honest verdict after a loss (bad luck, or was there a safe tile?). Six field designs.
+- **Coach** for board games against the computer: a bar with your winning chances, a comment on every move, and a question
+  before a big mistake is played. Such games are not rated.
+- **Game analysis**: every finished game can be looked through move by move with a curve of the winning chances, marks for
+  mistakes, the better move, and an accuracy for both players. Chess games show the name of the opening.
+- **Level suggestions** from your recent results, badges for every level you have beaten, and three suggestions on the
+  home page (field of the day, next stage, next match).
+- Tips to win for every game, next to the board and in "How to play".
+- **Full screen** (F11), a slim sidebar while you play, a side panel that can be hidden, and six backgrounds.
+
+### Changed
+- **The computer players were reworked and play stronger** on every level from Easy to Expert; the release notes list how
+  they scored against version 2.2. Easy still slips up on purpose, like a beginner.
+- Hints in the board games and card games now come from the strongest level.
+- Moves in the list next to the board can be clicked in a replay; replays run from left to right in Persian, too.
+
+### Fixed
+- The profile showed the best Minesweeper time on the UNO card, and the home page an Elo rating for UNO, which has none.
+- Persian layouts: names, numbers and sizes now line up with the text around them.
+- Settings: title and description of tall rows stay together. The four card styles fit into the Spades dialog.
+- Games without a time control showed two clocks at 0:00 until the first move.
+- UNO: the first card of a round could land in the corner of the table, and Minesweeper tiles could stay a little out of place
+  after the field had flown in.
+
+### Performance
+- While they wait for the player, the card tables repaint only the glow that moves: in a 2160x1350 window Spades went from
+  about half a processor core to 3 % of one, UNO from 26 % to 8 %.
+
 ## 2.2.0 — UNO for up to eight players, and better playing cards
 
 ### Added

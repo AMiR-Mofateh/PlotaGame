@@ -1,5 +1,6 @@
 #include "AppContext.h"
 
+#include "Theme.h"
 #include "widgets/CardArt.h"
 
 #include <QDateTime>
@@ -196,6 +197,28 @@ void AppContext::setCardTheme(int theme)
     theme = std::clamp(theme, 0, cardart::kThemeCount - 1);
     setValue(QStringLiteral("cards/theme"), theme);
     cardart::setTheme(theme);
+    emit settingsChanged();
+}
+
+int AppContext::backdrop() const
+{
+    return std::clamp(value(QStringLiteral("ui/backdrop"), 0).toInt(), 0, theme::kBackdrops - 1);
+}
+
+void AppContext::setBackdrop(int style)
+{
+    setValue(QStringLiteral("ui/backdrop"), std::clamp(style, 0, theme::kBackdrops - 1));
+    emit settingsChanged();
+}
+
+bool AppContext::coachEnabled() const
+{
+    return value(QStringLiteral("game/coach"), false).toBool();
+}
+
+void AppContext::setCoachEnabled(bool on)
+{
+    setValue(QStringLiteral("game/coach"), on);
     emit settingsChanged();
 }
 

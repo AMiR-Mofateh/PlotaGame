@@ -99,6 +99,7 @@ private:
     SegmentedControl* m_unoSeats = nullptr;
     SegmentedControl* m_unoTarget = nullptr;
     QWidget* m_unoStacking = nullptr;
+    QWidget* m_createBox = nullptr;
     QWidget* m_tableBox = nullptr;
     QLabel* m_tableTitle = nullptr;
     QLabel* m_tableHint = nullptr;

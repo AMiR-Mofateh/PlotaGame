@@ -1,8 +1,13 @@
 #include "games/Minesweeper.h"
+#include "games/MinesweeperStages.h"
 
 #include <QElapsedTimer>
 #include <QtTest>
 
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
 #include <cstdlib>
 #include <set>
 #include <vector>
@@ -59,6 +64,13 @@ private slots:
         QCOMPARE(minesweeperLevel(1).cols * minesweeperLevel(1).rows, 256);
         QCOMPARE(minesweeperLevel(2).mines, 99);
         QCOMPARE(minesweeperLevel(2).cols, 30);
+        QCOMPARE(kMinesweeperLevels, 5);
+        double density = 0.0;
+        for (int i = 0; i < kMinesweeperLevels; ++i) {
+            const auto& L = minesweeperLevel(i);
+            QVERIFY(double(L.mines) / (L.cols * L.rows) > density); // every level is denser than the one before
+            density = double(L.mines) / (L.cols * L.rows);
+        }
     }
 
     void firstClickOpensAnArea()
@@ -287,6 +299,301 @@ private slots:
             QCOMPARE(g.state(), Minesweeper::State::Won);
             QCOMPARE(clicks, bv);
         }
+    }
+
+    void solverMatchesBruteForce()
+    {
+        // Small fields: enumerate every arrangement that fits the visible numbers and compare the
+        // exact chances and the deductions with it.
+        int certain = 0;
+        for (uint64_t seed = 1; seed <= 60; ++seed) {
+            Minesweeper g(6, 5, 7, seed);
+            g.reveal(g.index(int(seed % 6), int(seed % 5)));
+            for (int step = 0; step < int(seed % 3) && g.state() == Minesweeper::State::Playing; ++step)
+                for (int c = 0; c < g.cellCount(); ++c)
+                    if (!g.isRevealed(c) && !g.isMine(c)) {
+                        g.reveal(c);
+                        break;
+                    }
+            if (g.state() != Minesweeper::State::Playing)
+                continue;
+            std::vector<int> hidden;
+            for (int c = 0; c < g.cellCount(); ++c)
+                if (!g.isRevealed(c))
+                    hidden.push_back(c);
+            if (hidden.size() > 20)
+                continue;
+            std::vector<double> count(size_t(g.cellCount()), 0.0);
+            double total = 0;
+            for (uint32_t mask = 0; mask < (1u << hidden.size()); ++mask) {
+                if (std::popcount(mask) != g.mineCount())
+                    continue;
+                std::vector<uint8_t> mine(size_t(g.cellCount()), 0);
+                for (size_t i = 0; i < hidden.size(); ++i)
+                    mine[size_t(hidden[i])] = (mask >> i) & 1;
+                bool fits = true;
+                for (int c = 0; c < g.cellCount() && fits; ++c) {
+                    if (!g.isRevealed(c))
+                        continue;
+                    std::array<int, 8> nb {};
+                    const int n = g.neighbours(c, nb);
+                    int sum = 0;
+                    for (int k = 0; k < n; ++k)
+                        sum += mine[size_t(nb[size_t(k)])];
+                    fits = sum == g.adjacentMines(c);
+                }
+                if (!fits)
+                    continue;
+                ++total;
+                for (int c : hidden)
+                    count[size_t(c)] += mine[size_t(c)];
+            }
+            QVERIFY(total > 0);
+            const std::vector<float> risks = g.risks();
+            for (int c : hidden) {
+                QVERIFY(std::abs(risks[size_t(c)] - count[size_t(c)] / total) < 1e-3);
+                certain += count[size_t(c)] == 0 || count[size_t(c)] == total ? 1 : 0;
+            }
+            // Everything that is certain must be found by the deductions, too.
+            std::set<int> found;
+            for (const auto& d : g.deductions()) {
+                QCOMPARE(d.mine, g.isMine(d.cell));
+                found.insert(d.cell);
+            }
+            for (int c : hidden)
+                if (count[size_t(c)] == 0 || count[size_t(c)] == total)
+                    QVERIFY(found.count(c) == 1);
+        }
+        QVERIFY(certain > 100);
+    }
+
+    void explainedHintsAreTrueAndUseVisibleNumbers()
+    {
+        for (int logic = 0; logic < 3; ++logic) {
+            MinesweeperSetup setup;
+            setup.cols = 16;
+            setup.rows = 12;
+            setup.mines = 34;
+            setup.noGuess = true;
+            setup.logic = MineLogic(logic);
+            for (uint64_t seed = 1; seed <= 6; ++seed) {
+                setup.seed = seed;
+                Minesweeper g(setup);
+                g.reveal(g.index(8, 6));
+                QVERIFY(g.isGuessFree());
+                int guard = 0;
+                while (g.state() == Minesweeper::State::Playing && ++guard < 400) {
+                    const MineStep step = g.explainedHint();
+                    QVERIFY(step.isValid());
+                    QVERIFY(!step.safe.empty() || !step.mines.empty());
+                    for (int c : step.sources) {
+                        QVERIFY(g.isRevealed(c));
+                        QVERIFY(g.adjacentMines(c) > 0);
+                    }
+                    for (int c : step.mines) {
+                        QVERIFY(g.isMine(c));
+                        QVERIFY(!g.isFlagged(c)); // nothing the player has marked already
+                        QVERIFY(g.toggleFlag(c));
+                    }
+                    for (int c : step.safe) {
+                        QVERIFY(!g.isMine(c));
+                        g.reveal(c);
+                    }
+                }
+                QCOMPARE(g.state(), Minesweeper::State::Won);
+            }
+        }
+    }
+
+    void harderLogicNeedsMoreThinking()
+    {
+        int chains[3] = {};
+        for (int logic = 0; logic < 3; ++logic) {
+            for (uint64_t seed = 1; seed <= 4; ++seed) {
+                MinesweeperSetup setup;
+                setup.cols = 20;
+                setup.rows = 16;
+                setup.mines = 62;
+                setup.noGuess = true;
+                setup.logic = MineLogic(logic);
+                setup.seed = seed;
+                Minesweeper g(setup);
+                const int start = g.index(10, 8);
+                g.generateFor(start);
+                QVERIFY(g.isGuessFree());
+                QVERIFY(g.solvableFrom(start));
+                chains[logic] += g.rating().chainSteps;
+                // The same seed gives the same field on every computer.
+                Minesweeper again(setup);
+                again.generateFor(start);
+                for (int c = 0; c < g.cellCount(); ++c)
+                    QCOMPARE(again.isMine(c), g.isMine(c));
+            }
+        }
+        QCOMPARE(chains[0], 0);
+        QVERIFY(chains[1] >= 4);
+        QVERIFY(chains[2] > chains[1] * 2);
+    }
+
+    void livesAndSecondChance()
+    {
+        MinesweeperSetup setup;
+        setup.cols = 12;
+        setup.rows = 10;
+        setup.mines = 24;
+        setup.lives = 3;
+        setup.seed = 9;
+        Minesweeper g(setup);
+        g.reveal(g.index(6, 5));
+        std::vector<int> mines;
+        for (int c = 0; c < g.cellCount(); ++c)
+            if (g.isMine(c))
+                mines.push_back(c);
+        QCOMPARE(g.livesLeft(), 3);
+        QCOMPARE(g.reveal(mines[0]), std::vector<int> { mines[0] });
+        QCOMPARE(g.state(), Minesweeper::State::Playing);
+        QCOMPARE(g.livesLeft(), 2);
+        QVERIFY(g.isBlown(mines[0]));
+        QCOMPARE(g.minesLeft(), g.mineCount() - 1); // a blown mine counts as found
+        QVERIFY(!g.toggleFlag(mines[0]));
+        g.reveal(mines[1]);
+        QCOMPARE(g.livesLeft(), 1);
+        g.reveal(mines[2]);
+        QCOMPARE(g.state(), Minesweeper::State::Lost);
+        QCOMPARE(g.explodedCell(), mines[2]);
+        QVERIFY(g.reveal(0).empty());
+
+        // A second chance goes back to the moment before; the field can still be won.
+        QVERIFY(g.revive());
+        QVERIFY(g.wasRevived());
+        QCOMPARE(g.state(), Minesweeper::State::Playing);
+        QCOMPARE(g.livesLeft(), 1);
+        QVERIFY(!g.revive());
+        QVERIFY(clearWithKnowledge(g, true));
+        for (int c : mines)
+            QVERIFY(!g.isRevealed(c));
+    }
+
+    void quickFlagsMarkOnlyMines()
+    {
+        int flagged = 0;
+        for (uint64_t seed = 1; seed <= 30; ++seed) {
+            Minesweeper g(16, 16, 40, seed);
+            g.reveal(g.index(8, 8));
+            for (int c = 0; c < g.cellCount(); ++c) {
+                if (!g.isRevealed(c))
+                    continue;
+                for (int flag : g.flagObvious(c)) {
+                    QVERIFY(g.isMine(flag));
+                    QVERIFY(g.isFlagged(flag));
+                    ++flagged;
+                }
+                QVERIFY(g.flagObvious(c).empty()); // nothing is flagged twice
+            }
+        }
+        QVERIFY(flagged > 30);
+    }
+
+    void oddsExplainALoss()
+    {
+        int certain = 0;
+        for (uint64_t seed = 1; seed <= 20; ++seed) {
+            Minesweeper g(16, 16, 40, seed);
+            g.reveal(g.index(8, 8));
+            const std::vector<float> risks = g.risks();
+            for (int c = 0; c < g.cellCount(); ++c) {
+                if (g.isRevealed(c))
+                    continue;
+                const Minesweeper::Odds odds = g.odds(c);
+                QCOMPARE(odds.risk, risks[size_t(c)]);
+                QVERIFY(odds.better != c);
+                if (odds.better >= 0) {
+                    for (int other = 0; other < g.cellCount(); ++other)
+                        if (other != c && risks[size_t(other)] >= 0.0f)
+                            QVERIFY(odds.betterRisk <= risks[size_t(other)]);
+                    if (odds.betterRisk <= 0.0005f) {
+                        QVERIFY(!g.isMine(odds.better));
+                        ++certain;
+                    }
+                }
+                break; // one tile per field is enough
+            }
+        }
+        QVERIFY(certain > 5);
+    }
+
+    void everyStageIsFairAndPlayable()
+    {
+        int lastPar = 0;
+        for (int n = 1; n <= kMinesweeperStages; ++n) {
+            const MinesweeperStage stage = minesweeperStage(n);
+            QCOMPARE(stage.number, n);
+            QCOMPARE(stage.chapter, (n - 1) / kStagesPerChapter);
+            QVERIFY(stage.setup.noGuess);
+            QCOMPARE(stage.setup.lives, 3);
+            QVERIFY(stage.setup.cols <= 32 && stage.setup.rows <= 20);
+            QVERIFY(stage.parSeconds >= 15);
+            // Generating all sixty would take a while: the last chapters are sampled.
+            if (n > 45 && n % 5 != 0)
+                continue;
+            Minesweeper g(stage.setup);
+            QVERIFY(g.isPlayable(stage.startCell));
+            g.generateFor(stage.startCell);
+            QVERIFY2(g.isGuessFree(), qPrintable(QString::number(n)));
+            QVERIFY(g.solvableFrom(stage.startCell));
+            QCOMPARE(countMines(g), g.mineCount());
+            for (int c = 0; c < g.cellCount(); ++c)
+                QVERIFY(g.isPlayable(c) || !g.isMine(c));
+            const int opened = int(g.reveal(stage.startCell).size());
+            QVERIFY(opened >= 9);
+            QVERIFY(opened < g.safeCellCount());
+            if (n % 10 == 1) {
+                QVERIFY(stage.parSeconds > lastPar); // every chapter starts harder than the one before
+                lastPar = stage.parSeconds;
+            }
+        }
+    }
+
+    void shapedFieldsAndDailies()
+    {
+        for (MineShape shape : { MineShape::Ellipse, MineShape::Diamond, MineShape::Ring, MineShape::Cross, MineShape::Heart,
+                                 MineShape::Hourglass, MineShape::Skull, MineShape::Islands, MineShape::Crown }) {
+            const std::vector<uint8_t> mask = mineShapeMask(shape, 24, 18);
+            QCOMPARE(int(mask.size()), 24 * 18);
+            const int cells = int(std::count(mask.begin(), mask.end(), 1));
+            QVERIFY(cells > 24 * 18 / 3 && cells < 24 * 18);
+            MinesweeperSetup setup;
+            setup.cols = 24;
+            setup.rows = 18;
+            setup.mines = cells / 6;
+            setup.shape = mask;
+            setup.noGuess = true;
+            setup.seed = 5;
+            Minesweeper g(setup);
+            const int start = minesweeperStartCell(setup);
+            g.reveal(start);
+            QVERIFY(g.isGuessFree());
+            QCOMPARE(g.safeCellCount(), cells - setup.mines);
+            for (int c = 0; c < g.cellCount(); ++c) {
+                if (g.isPlayable(c))
+                    continue;
+                QVERIFY(g.reveal(c).empty());
+                QVERIFY(!g.toggleFlag(c));
+                QVERIFY(g.risks()[size_t(c)] < 0.0f);
+            }
+            QVERIFY(clearWithKnowledge(g, false));
+        }
+        // A new field every day, harder towards the end of the week.
+        for (int weekday = 0; weekday < 7; ++weekday) {
+            const MinesweeperStage a = minesweeperDaily(2461400 + weekday, weekday);
+            const MinesweeperStage b = minesweeperDaily(2461401 + weekday, weekday);
+            QVERIFY(a.setup.seed != b.setup.seed);
+        }
+        QVERIFY(minesweeperDaily(2461400, 6).parSeconds > minesweeperDaily(2461400, 0).parSeconds);
+        QCOMPARE(minesweeperStars(0, 50000, 60, false), 3);
+        QCOMPARE(minesweeperStars(1, 50000, 60, false), 2);
+        QCOMPARE(minesweeperStars(2, 90000, 60, false), 1);
+        QCOMPARE(minesweeperStars(0, 50000, 60, true), 1);
     }
 
     void hintsAndGuesses()

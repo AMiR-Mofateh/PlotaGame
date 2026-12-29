@@ -774,7 +774,7 @@ void GameServer::handleBot(Client& c, const QJsonObject& m)
         if (name.isEmpty())
             name = QStringLiteral("Bot %1").arg(r->table.size() + 1);
         const QString color = QString::fromLatin1(kBotColors[r->table.size() % std::size(kBotColors)]);
-        r->table.push_back(UnoSeat { 0, true, std::clamp(m.value(key("level")).toInt(1), 0, 3), name, color });
+        r->table.push_back(UnoSeat { 0, true, std::clamp(m.value(key("level")).toInt(1), 0, kAiLevelCount - 1), name, color });
     } else if (op == QLatin1String("remove")) {
         for (int i = int(r->table.size()) - 1; i >= 0; --i) {
             if (r->table[size_t(i)].bot) {

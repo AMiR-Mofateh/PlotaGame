@@ -6,6 +6,7 @@
 #include "Theme.h"
 #include "game/BoardView.h"
 #include "game/boards/ChessView.h"
+#include "game/MinesweeperSkin.h"
 #include "game/MinesweeperView.h"
 #include "games/Spades.h"
 #include "widgets/CardArt.h"
@@ -265,6 +266,54 @@ void artTicTacToe(QPainter& p, const QRectF& r, qreal phase)
     p.drawLine(a, a + (e - a) * (0.6 + 0.4 * phase));
 }
 
+void artUltimate(QPainter& p, const QRectF& r, qreal phase)
+{
+    const qreal size = r.height() * 0.92;
+    const QRectF b = centeredSquare(r, size);
+    const qreal gap = size * 0.035;
+    const qreal s = (size - 2 * gap) / 3;
+    const QColor x = theme::seatColor(GameKind::UltimateTicTacToe, 0), o = theme::seatColor(GameKind::UltimateTicTacToe, 1);
+    auto mark = [&](const QRectF& cell, int owner, qreal alpha) {
+        const QPointF c = cell.center();
+        const qreal k = cell.width() * 0.28;
+        p.setPen(QPen(theme::withAlpha(owner == 0 ? x : o, int(255 * alpha)), cell.width() * 0.11, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        if (owner == 0) {
+            p.drawLine(c + QPointF(-k, -k), c + QPointF(k, k));
+            p.drawLine(c + QPointF(k, -k), c + QPointF(-k, k));
+        } else {
+            p.drawEllipse(c, k, k);
+        }
+    };
+    static const int kSmall[9][9] = {
+        { -1, 1, -1, -1, -1, 0, -1, -1, -1 }, { -1, -1, -1, 0, -1, -1, -1, 1, -1 }, { -1, -1, -1, -1, -1, -1, -1, -1, -1 },
+        { 0, -1, -1, -1, 1, -1, -1, -1, -1 }, { -1, -1, -1, -1, -1, -1, -1, -1, -1 }, { -1, -1, 1, -1, 0, -1, -1, -1, -1 },
+        { -1, -1, -1, -1, -1, -1, -1, -1, -1 }, { 1, -1, -1, -1, -1, 0, -1, -1, 1 }, { -1, -1, 0, -1, -1, -1, 1, -1, -1 },
+    };
+    static const int kOwner[9] = { -1, -1, 1, -1, 0, -1, 0, -1, -1 };
+    for (int i = 0; i < 9; ++i) {
+        const QRectF f(b.left() + (i % 3) * (s + gap), b.top() + (i / 3) * (s + gap), s, s);
+        const QColor tint = kOwner[i] == 0 ? x : (kOwner[i] == 1 ? o : QColor(255, 255, 255));
+        const bool active = i == 1;
+        p.setPen(QPen(active ? theme::withAlpha(x, int(130 + 90 * phase)) : theme::withAlpha(tint, 45), active ? 1.8 : 1));
+        p.setBrush(theme::withAlpha(tint, kOwner[i] >= 0 ? 45 : 14));
+        p.drawRoundedRect(f, s * 0.12, s * 0.12);
+        if (kOwner[i] >= 0) {
+            mark(f, kOwner[i], 1.0);
+            continue;
+        }
+        const qreal c = s / 3;
+        p.setPen(QPen(QColor(255, 255, 255, 46), 0.9));
+        for (int k = 1; k < 3; ++k) {
+            p.drawLine(QPointF(f.left() + k * c, f.top() + c * 0.3), QPointF(f.left() + k * c, f.bottom() - c * 0.3));
+            p.drawLine(QPointF(f.left() + c * 0.3, f.top() + k * c), QPointF(f.right() - c * 0.3, f.top() + k * c));
+        }
+        for (int k = 0; k < 9; ++k)
+            if (kSmall[i][k] >= 0)
+                mark(QRectF(f.left() + (k % 3) * c, f.top() + (k / 3) * c, c, c), kSmall[i][k], 0.95);
+    }
+}
+
 void artMinesweeper(QPainter& p, const QRectF& r, qreal phase)
 {
     const qreal c = r.height() * 0.24;
@@ -303,7 +352,7 @@ void artMinesweeper(QPainter& p, const QRectF& r, qreal phase)
                 p.drawRect(cell);
                 MinesweeperView::paintMine(p, cell.center(), c * 0.34);
             } else if (v > 0) {
-                p.setPen(MinesweeperView::numberColor(v));
+                p.setPen(minesweeperNumberColor(v, MinesweeperSkin::Midnight));
                 p.drawText(cell, Qt::AlignCenter, QString::number(v));
             }
         }
@@ -392,6 +441,7 @@ void paintGameArt(QPainter& p, GameKind kind, const QRectF& rect, qreal phase)
     case GameKind::Minesweeper: artMinesweeper(p, rect, phase); break;
     case GameKind::Spades: artSpades(p, rect, phase); break;
     case GameKind::Uno: artUno(p, rect, phase); break;
+    case GameKind::UltimateTicTacToe: artUltimate(p, rect, phase); break;
     }
     p.restore();
 }
@@ -403,7 +453,8 @@ void paintSideToken(QPainter& p, GameKind kind, int seat, const QRectF& rect)
     const QPointF c = rect.center();
     const qreal r = std::min(rect.width(), rect.height()) * 0.42;
     switch (kind) {
-    case GameKind::TicTacToe: {
+    case GameKind::TicTacToe:
+    case GameKind::UltimateTicTacToe: {
         const QColor col = theme::seatColor(kind, seat);
         p.setPen(QPen(col, r * 0.32, Qt::SolidLine, Qt::RoundCap));
         if (seat == 0) {
@@ -571,13 +622,29 @@ void GameCard::mouseReleaseEvent(QMouseEvent* event)
     m_pressed = false;
 }
 
+void GameCard::setMastery(int mask, int levels)
+{
+    m_mastery = mask;
+    m_levels = levels;
+    update();
+}
+
+void GameCard::setCornerText(const QString& text)
+{
+    m_corner = text;
+    update();
+}
+
 void GameCard::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const QColor accent = theme::gameColor(m_kind);
     const qreal lift = m_hover * 4.0 - (m_pressed ? 2.0 : 0.0);
-    QRectF r = QRectF(rect()).adjusted(8, 10, -8, -8).translated(0, -lift);
+    const QRectF r = QRectF(rect()).adjusted(8, 10, -8, -8).translated(0, -lift);
+    // Positions are written left to right and mirrored for Persian.
+    const bool rtl = isRightToLeft();
+    const auto mirrored = [&](const QRectF& x) { return rtl ? QRectF(r.left() + r.right() - x.right(), x.top(), x.width(), x.height()) : x; };
 
     // Glow shadow.
     p.setPen(Qt::NoPen);
@@ -606,61 +673,81 @@ void GameCard::paintEvent(QPaintEvent*)
     p.drawRoundedRect(art, 14, 14);
     paintGameArt(p, m_kind, art.adjusted(6, 6, -6, -6), m_hover);
 
+    // Corner: which computer levels were beaten, or collected stars.
+    if (m_levels > 0) {
+        const qreal dot = 7;
+        const qreal gap = 5;
+        const QRectF pill = mirrored(QRectF(r.left() + 14, r.top() + 14, m_levels * dot + (m_levels - 1) * gap + 16, 19));
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(8, 12, 24, 150));
+        p.drawRoundedRect(pill, 9.5, 9.5);
+        for (int i = 0; i < m_levels; ++i) {
+            const int slot = rtl ? m_levels - 1 - i : i;
+            const QRectF spotRect(pill.left() + 8 + slot * (dot + gap), pill.center().y() - dot / 2, dot, dot);
+            const bool beaten = (m_mastery >> i) & 1;
+            p.setPen(beaten ? QPen(Qt::NoPen) : QPen(QColor(255, 255, 255, 70), 1));
+            p.setBrush(beaten ? QBrush(theme::levelColor(i)) : QBrush(Qt::NoBrush));
+            p.drawEllipse(spotRect);
+        }
+    } else if (!m_corner.isEmpty()) {
+        QFont cf = theme::font(8.8, QFont::Bold);
+        p.setFont(cf);
+        const QRectF pill = mirrored(QRectF(r.left() + 14, r.top() + 14, QFontMetricsF(cf).horizontalAdvance(m_corner) + 20, 21));
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(8, 12, 24, 150));
+        p.drawRoundedRect(pill, 10.5, 10.5);
+        p.setPen(theme::kWarning);
+        p.drawText(pill, Qt::AlignCenter, m_corner);
+    }
+
     const GameInfo& info = gameInfo(m_kind);
     const qreal textLeft = r.left() + 18;
     const qreal textW = r.width() - 36;
     p.setPen(theme::kText);
-    QFont title = theme::font(13, QFont::Bold);
-    p.setFont(title);
+    p.setFont(theme::font(13, QFont::Bold));
     const QRectF titleRect(textLeft, art.bottom() + 12, textW, 26);
-    p.drawText(titleRect, Qt::AlignLeading | Qt::AlignVCenter, info.name());
+    p.drawText(titleRect, Qt::AlignLeading | Qt::AlignVCenter, QFontMetricsF(p.font()).elidedText(info.name(), Qt::ElideRight, textW));
 
-    QFont small = theme::font(9.2);
-    p.setFont(small);
+    p.setFont(theme::font(9.2));
     p.setPen(theme::kTextDim);
     const QRectF tagRect(textLeft, titleRect.bottom() + 2, textW, 40);
     p.drawText(tagRect, Qt::AlignLeading | Qt::AlignTop | Qt::TextWordWrap, info.tagline());
 
-    // Footer: modes + rating.
+    // Footer: ways to play on one side, rating or record on the other.
     const qreal footerY = r.bottom() - 30;
-    p.setPen(theme::kTextMuted);
     const qreal iconSize = 16;
     qreal x = textLeft;
+    const auto icon = [&](icons::Icon id) {
+        icons::paint(p, id, mirrored(QRectF(x, footerY + 2, iconSize, iconSize)), theme::kTextMuted);
+        x += iconSize + 9;
+    };
     if (info.players == 2) {
-        for (icons::Icon icon : { icons::Icon::Robot, icons::Icon::Users, icons::Icon::Online }) {
-            icons::paint(p, icon, QRectF(x, footerY + 2, iconSize, iconSize), theme::kTextMuted);
-            x += iconSize + 10;
-        }
+        for (icons::Icon id : { icons::Icon::Robot, icons::Icon::Users, icons::Icon::Online })
+            icon(id);
     } else {
         // Solo puzzle, four-player card game, or UNO (computer and online).
-        icons::paint(p, info.players == 1 ? icons::Icon::Profile : icons::Icon::Robot, QRectF(x, footerY + 2, iconSize, iconSize),
-                     theme::kTextMuted);
-        x += iconSize + 8;
-        if (info.players > 4) {
-            icons::paint(p, icons::Icon::Online, QRectF(x, footerY + 2, iconSize, iconSize), theme::kTextMuted);
-            x += iconSize + 8;
-        }
+        icon(info.players == 1 ? icons::Icon::Profile : icons::Icon::Robot);
+        if (info.players > 4)
+            icon(icons::Icon::Online);
         p.setFont(theme::font(8.6, QFont::Medium));
         p.setPen(theme::kTextMuted);
-        p.drawText(QRectF(x, footerY, 130, iconSize + 4), Qt::AlignLeading | Qt::AlignVCenter,
+        p.drawText(mirrored(QRectF(x, footerY, 110, iconSize + 4)), Qt::AlignLeading | Qt::AlignVCenter,
                    info.players == 1 ? tr("Solo") : (info.players > 4 ? tr("2-8 players") : tr("4 players")));
     }
     if (!m_rating.isEmpty()) {
         QFont rf = theme::font(9, QFont::Bold);
         p.setFont(rf);
-        const QFontMetrics fm(rf);
-        const qreal w = fm.horizontalAdvance(m_rating) + 22;
-        const QRectF badge(r.right() - 16 - w, footerY, w, 22);
+        const qreal w = QFontMetricsF(rf).horizontalAdvance(m_rating) + 22;
+        const QRectF badge = mirrored(QRectF(r.right() - 16 - w, footerY, w, 22));
         p.setPen(Qt::NoPen);
         p.setBrush(theme::withAlpha(accent, 50));
         p.drawRoundedRect(badge, 11, 11);
         p.setPen(accent.lighter(150));
         p.drawText(badge, Qt::AlignCenter, m_rating);
     } else {
-        QFont rf = theme::font(9, QFont::DemiBold);
-        p.setFont(rf);
+        p.setFont(theme::font(9, QFont::DemiBold));
         p.setPen(theme::withAlpha(accent.lighter(140), int(140 + 115 * m_hover)));
-        p.drawText(QRectF(r.right() - 120, footerY, 104, 22), Qt::AlignTrailing | Qt::AlignVCenter,
+        p.drawText(mirrored(QRectF(r.right() - 106, footerY, 90, 22)), Qt::AlignTrailing | Qt::AlignVCenter,
                    QCoreApplication::translate("plota::GameCard", "Play now"));
     }
 }

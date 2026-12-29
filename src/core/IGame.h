@@ -29,6 +29,10 @@ public:
     virtual int score(int player) const { Q_UNUSED(player); return -1; } // discs, boxes, ...; -1 = n/a
     virtual uint64_t hash() const = 0;
     virtual Move think(const AiParams& params, const std::atomic<bool>* stop) const = 0;
+    // Scores every legal move within about `timeMs` (hints, the coach and the game review).
+    virtual Analysis analyze(int timeMs, const std::atomic<bool>* stop) const = 0;
+    // Chance (0..1, a draw counts half) that the player to move wins, given a search score.
+    virtual double winChance(int score) const = 0;
     virtual int plyCount() const = 0;
 
     bool isLegal(const Move& m) const;
@@ -39,6 +43,9 @@ public:
     // Parses and validates against the legal moves of the current position.
     bool decodeMove(const QString& text, Move& out) const;
 };
+
+// Logistic curve: `scale` is the score at which a player wins about 73% of the time.
+double scoreToChance(int score, double scale);
 
 template <class G>
 class GameAdapter : public IGame {
@@ -70,6 +77,8 @@ public:
     {
         return G::think(s, params, stop);
     }
+    Analysis analyze(int timeMs, const std::atomic<bool>* stop) const override { return G::analyze(s, timeMs, stop); }
+    double winChance(int score) const override { return scoreToChance(score, G::kEvalScale); }
     int plyCount() const override { return m_ply; }
 
     const G& state() const { return s; }

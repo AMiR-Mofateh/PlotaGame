@@ -180,6 +180,48 @@ private slots:
         QCOMPARE(u->points(), 3);
     }
 
+    void progressAndLevelBadges()
+    {
+        QTemporaryDir dir;
+        UserStore store(dir.path());
+        QString error;
+        QVERIFY(!store.registerUser(QStringLiteral("badge"), QStringLiteral("Badge"), {}, {}, QStringLiteral("password123"), &error).isEmpty());
+        UserProfile* user = store.find(QStringLiteral("badge"));
+        QCOMPARE(user->highestLevelBeaten(QStringLiteral("chess")), -1);
+        QCOMPARE(user->recommendedLevel(QStringLiteral("chess")), 0); // a gentle start
+        auto play = [&](const char* game, int level, const char* result, bool rated = true) {
+            MatchRecord rec;
+            rec.game = QString::fromLatin1(game);
+            rec.mode = MatchMode::Ai;
+            rec.aiLevel = level;
+            rec.result = QString::fromLatin1(result);
+            rec.rated = rated;
+            store.recordMatch(*user, rec, 1500);
+        };
+        play("chess", 1, "win", false); // with help: no badge
+        QVERIFY(!user->hasBeaten(QStringLiteral("chess"), 1));
+        play("chess", 1, "win");
+        QVERIFY(user->hasBeaten(QStringLiteral("chess"), 1));
+        QCOMPARE(user->highestLevelBeaten(QStringLiteral("chess")), 1);
+        QCOMPARE(user->recommendedLevel(QStringLiteral("chess")), 2); // two wins in a row
+        play("chess", 4, "loss");
+        play("chess", 4, "loss");
+        QCOMPARE(user->recommendedLevel(QStringLiteral("chess")), 4);
+        play("chess", 4, "loss");
+        QCOMPARE(user->recommendedLevel(QStringLiteral("chess")), 3); // three losses in a row
+        play("uno", 2, "win", false); // UNO is never rated, a win still counts
+        QVERIFY(user->hasBeaten(QStringLiteral("uno"), 2));
+
+        QVERIFY(store.raiseProgress(*user, QStringLiteral("mines/stars/7"), 2));
+        QVERIFY(!store.raiseProgress(*user, QStringLiteral("mines/stars/7"), 1)); // stars are never lost
+        UserStore again(dir.path());
+        QVERIFY(again.load());
+        const UserProfile* loaded = again.find(QStringLiteral("badge"));
+        QCOMPARE(loaded->progress.value(QStringLiteral("mines/stars/7")), 2);
+        QVERIFY(loaded->hasBeaten(QStringLiteral("chess"), 1));
+        QVERIFY(loaded->hasBeaten(QStringLiteral("uno"), 2));
+    }
+
     void eloIsSymmetric()
     {
         QCOMPARE(eloDelta(1200, 1200, 1.0), 16);

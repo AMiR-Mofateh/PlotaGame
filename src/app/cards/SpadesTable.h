@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QPixmap>
 #include <QPointer>
 #include <QWidget>
 
@@ -56,7 +57,8 @@ private:
     };
 
     qint64 now() const { return m_clock.elapsed(); }
-    void animate(int ms);
+    void animate(int ms); // full frames for this long
+    void tick();
     QSizeF cardSize() const;
     int visual(int player) const; // 0 bottom, 1 left, 2 top, 3 right
     QPointF anchor(int player) const;
@@ -66,6 +68,8 @@ private:
     std::vector<Placed> layoutFor(uint64_t mask) const;
     QRectF layoutBounds(const std::vector<Placed>& layout) const;
     int cardAt(const QPointF& pos) const;
+    void ensureBackground();
+    const QPixmap& opponentFan(int count); // cached backs of a hand, upright
     void paintSeat(QPainter& p, int player);
     void paintOpponentHand(QPainter& p, int player, int count);
     void paintCardAt(QPainter& p, int card, const QPointF& center, qreal angle, qreal scale, bool faceUp, qreal opacity = 1.0);
@@ -88,6 +92,12 @@ private:
     qint64 m_animateUntil = 0;
     QElapsedTimer m_clock;
     QTimer* m_timer = nullptr;
+    bool m_idle = false; // nothing moves but the glow of the seat to play and of a hinted card
+    bool m_hintFrame = false;
+    QPixmap m_background;
+    std::array<QPixmap, 14> m_fans;
+    QSize m_fanCard;
+    qreal m_fanDpr = 0;
 };
 
 } // namespace plota

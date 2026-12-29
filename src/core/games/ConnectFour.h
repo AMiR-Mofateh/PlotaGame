@@ -18,6 +18,9 @@ class ConnectFour {
 public:
     static constexpr GameKind kKind = GameKind::ConnectFour;
     static constexpr bool kChessLike = false;
+    static constexpr bool kReduce = false;
+    static constexpr int kOrderScale = 4096;
+    static constexpr double kEvalScale = 110.0;
     static constexpr int kCols = 7;
     static constexpr int kRows = 6;
 
@@ -45,7 +48,12 @@ public:
     uint64_t hash() const;
 
     static Move think(const ConnectFour& s, const AiParams& params, const std::atomic<bool>* stop);
+    static Analysis analyze(const ConnectFour& s, int timeMs, const std::atomic<bool>* stop);
     static bool hasFour(uint64_t bits);
+    // Perfect play: every legal move with its game-theoretic score, best first; empty when the
+    // position could not be solved in time.
+    std::vector<ScoredMove> solveExactly(int timeMs, int threads, const std::atomic<bool>* stop) const;
+    int bookColumn() const; // perfect reply during the first moves, -1 when the book has none
 
 private:
     static uint64_t bitAt(int col, int rowFromBottom) { return uint64_t(1) << (col * (kRows + 1) + rowFromBottom); }

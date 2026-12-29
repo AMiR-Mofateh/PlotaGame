@@ -16,8 +16,14 @@ qt_add_library(plota_ui STATIC
     cards/SpadesTable.h cards/SpadesTable.cpp
     cards/UnoController.h cards/UnoController.cpp
     cards/UnoTable.h cards/UnoTable.cpp
+    game/Coach.h game/Coach.cpp
+    game/EvalWidgets.h game/EvalWidgets.cpp
     game/GameSession.h game/GameSession.cpp
+    game/MinesweeperHud.h game/MinesweeperHud.cpp
+    game/MinesweeperProgress.h game/MinesweeperProgress.cpp
+    game/MinesweeperSkin.h game/MinesweeperSkin.cpp
     game/MinesweeperView.h game/MinesweeperView.cpp
+    game/MoveTable.h game/MoveTable.cpp
     game/BoardView.h game/BoardView.cpp
     game/boards/CheckersView.h game/boards/CheckersView.cpp
     game/boards/ChessView.h game/boards/ChessView.cpp
@@ -27,6 +33,7 @@ qt_add_library(plota_ui STATIC
     game/boards/MancalaView.h game/boards/MancalaView.cpp
     game/boards/OthelloView.h game/boards/OthelloView.cpp
     game/boards/TicTacToeView.h game/boards/TicTacToeView.cpp
+    game/boards/UltimateView.h game/boards/UltimateView.cpp
     overlays/Dialogs.h overlays/Dialogs.cpp
     overlays/GameOver.h overlays/GameOver.cpp
     overlays/GameSetup.h overlays/GameSetup.cpp
@@ -35,6 +42,7 @@ qt_add_library(plota_ui STATIC
     pages/GamePage.h pages/GamePage.cpp
     pages/HomePage.h pages/HomePage.cpp
     pages/MinesweeperPage.h pages/MinesweeperPage.cpp
+    pages/MinesweeperPanel.h pages/MinesweeperPanel.cpp
     pages/PlayPage.h
     pages/OnlinePage.h pages/OnlinePage.cpp
     pages/ProfilePage.h pages/ProfilePage.cpp
@@ -43,9 +51,12 @@ qt_add_library(plota_ui STATIC
     pages/UnoPage.h pages/UnoPage.cpp
     widgets/CardArt.h widgets/CardArt.cpp
     widgets/CardThemePicker.h widgets/CardThemePicker.cpp
+    widgets/CoachBar.h widgets/CoachBar.cpp
     widgets/Controls.h widgets/Controls.cpp
     widgets/Effects.h widgets/Effects.cpp
     widgets/GameArt.h widgets/GameArt.cpp
+    widgets/LevelPicker.h widgets/LevelPicker.cpp
+    widgets/TileGrid.h widgets/TileGrid.cpp
     widgets/UnoArt.h widgets/UnoArt.cpp
 )
 target_include_directories(plota_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

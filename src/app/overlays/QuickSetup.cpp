@@ -3,16 +3,21 @@
 #include "AppContext.h"
 #include "GameInfo.h"
 #include "Theme.h"
-#include "games/Minesweeper.h"
+#include "Icons.h"
+#include "game/MinesweeperProgress.h"
+#include "games/MinesweeperStages.h"
 #include "overlays/Dialogs.h"
 #include "widgets/CardThemePicker.h"
 #include "widgets/Controls.h"
 #include "widgets/Effects.h"
 #include "widgets/GameArt.h"
+#include "widgets/LevelPicker.h"
+#include "widgets/TileGrid.h"
 
 #include <QCoreApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPainter>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -80,46 +85,73 @@ QHBoxLayout* buttonRow(Overlay* overlay, QPushButton** start)
 
 } // namespace
 
-Overlay* openMinesweeperSetup(QWidget* host, std::function<void(int level, bool noGuess)> onStart)
+Overlay* openMinesweeperSetup(QWidget* host, std::function<void(MinesweeperPage::Mode mode)> onStart)
 {
     auto* overlay = makeDialog(host, GameKind::Minesweeper);
     auto* layout = overlay->body();
-    auto* level = new SegmentedControl;
-    level->addOption(QuickSetup::tr("Beginner"), 0);
-    level->addOption(QuickSetup::tr("Intermediate"), 1);
-    level->addOption(QuickSetup::tr("Expert"), 2);
-    level->setCurrentIndex(std::clamp(app().value(QStringLiteral("minesweeper/level"), 0).toInt(), 0, kMinesweeperLevels - 1));
-    layout->addWidget(captioned(QuickSetup::tr("Difficulty"), level));
-    auto* size = makeLabel(QString(), QStringLiteral("muted"));
-    auto updateSize = [size, level] {
-        const MinesweeperLevel& L = minesweeperLevel(level->currentIndex());
-        size->setText(QuickSetup::tr("%1 \u00D7 %2 field with %3 mines").arg(L.cols).arg(L.rows).arg(L.mines));
+    const UserProfile* user = app().currentUser();
+    const int stage = mineprogress::nextStage(user);
+    const qint64 today = mineprogress::today();
+    const int streak = mineprogress::dailyStreak(user, today);
+    const bool doneToday = mineprogress::dailyStars(user, today) > 0;
+
+    struct Choice {
+        icons::Icon icon;
+        QColor color;
+        QString title;
+        QString text;
+        QString badge;
     };
-    updateSize();
-    QObject::connect(level, &SegmentedControl::currentIndexChanged, overlay, updateSize);
-    layout->addWidget(size);
-
+    const Choice choices[3] = {
+        { icons::Icon::Trophy, QColor(0x86, 0xC5, 0x4E), QuickSetup::tr("Stages"),
+          QuickSetup::tr("Sixty fields in six worlds, from a first walk to long chains of logic. Next: stage %1.").arg(stage),
+          QStringLiteral("\u2605 %1/%2").arg(mineprogress::totalStars(user)).arg(3 * kMinesweeperStages) },
+        { icons::Icon::Calendar, theme::kWarning, QuickSetup::tr("Field of the day"),
+          doneToday ? QuickSetup::tr("Today is done. The last seven days stay open.")
+                    : QuickSetup::tr("One field for everyone, a new one every day."),
+          streak > 0 ? QuickSetup::tr("%1 in a row").arg(streak) : QString() },
+        { icons::Icon::Flag, theme::kAccent, QuickSetup::tr("Classic"),
+          QuickSetup::tr("Five sizes up to Nightmare, or your own. With or without luck, for the best time."), QString() },
+    };
+    auto* tiles = new TileGrid(1, 78, 10);
+    tiles->setCount(3);
+    tiles->setPainter([choices, tiles](QPainter& p, const TileGrid::Tile& tile) {
+        const Choice& c = choices[tile.index];
+        TileGrid::paintBase(p, tile, c.color, 14);
+        const bool rtl = tiles->isRightToLeft();
+        const QRectF r = tile.rect;
+        const QRectF icon(rtl ? r.right() - 16 - 46 : r.left() + 16, r.center().y() - 23, 46, 46);
+        p.setPen(Qt::NoPen);
+        p.setBrush(theme::withAlpha(c.color, 46));
+        p.drawRoundedRect(icon, 13, 13);
+        icons::paint(p, c.icon, icon.adjusted(11, 11, -11, -11), c.color);
+        const QRectF text = rtl ? QRectF(r.left() + 16, r.top() + 11, r.width() - 94, r.height() - 20)
+                                : QRectF(r.left() + 78, r.top() + 11, r.width() - 94, r.height() - 20);
+        const Qt::Alignment lead = Qt::AlignLeading; // the painter mirrors it in right-to-left layouts
+        p.setFont(theme::font(11.5, QFont::Bold));
+        p.setPen(theme::kText);
+        p.drawText(text, int(lead | Qt::AlignTop), c.title);
+        if (!c.badge.isEmpty()) {
+            p.setFont(theme::font(9.5, QFont::Bold));
+            p.setPen(c.color.lighter(115));
+            p.drawText(text, int(Qt::AlignTrailing | Qt::AlignTop), c.badge);
+        }
+        p.setFont(theme::font(9));
+        p.setPen(theme::kTextDim);
+        p.drawText(text.adjusted(0, 24, 0, 0), int(lead | Qt::AlignTop | Qt::TextWordWrap), c.text);
+    });
+    layout->addWidget(tiles);
+    layout->addSpacing(4);
     auto* row = new QHBoxLayout;
-    auto* texts = new QVBoxLayout;
-    texts->setSpacing(0);
-    texts->addWidget(makeLabel(QuickSetup::tr("No guessing")));
-    auto* detail = makeLabel(QuickSetup::tr("Generate only boards that can be cleared by logic alone"), QStringLiteral("muted"));
-    detail->setWordWrap(true);
-    texts->addWidget(detail);
-    row->addLayout(texts, 1);
-    auto* noGuess = new ToggleSwitch;
-    noGuess->setChecked(app().value(QStringLiteral("minesweeper/noGuess"), true).toBool());
-    row->addWidget(noGuess, 0, Qt::AlignVCenter);
+    auto* cancel = makeButton(QuickSetup::tr("Cancel"), QStringLiteral("ghost"));
+    row->addStretch();
+    row->addWidget(cancel);
     layout->addLayout(row);
-    layout->addSpacing(6);
-
-    QPushButton* start = nullptr;
-    layout->addLayout(buttonRow(overlay, &start));
-    QObject::connect(start, &QPushButton::clicked, overlay, [overlay, level, noGuess, onStart] {
-        const int lv = level->currentIndex();
-        const bool ng = noGuess->isChecked();
+    QObject::connect(cancel, &QPushButton::clicked, overlay, [overlay] { overlay->dismiss(0); });
+    QObject::connect(tiles, &TileGrid::chosen, overlay, [overlay, onStart](int index) {
+        static constexpr MinesweeperPage::Mode kModes[3] = { MinesweeperPage::Mode::Stages, MinesweeperPage::Mode::Daily, MinesweeperPage::Mode::Classic };
         overlay->dismiss(1);
-        onStart(lv, ng);
+        onStart(kModes[index]);
     });
     overlay->open();
     return overlay;
@@ -129,10 +161,8 @@ Overlay* openSpadesSetup(QWidget* host, std::function<void(int level, int target
 {
     auto* overlay = makeDialog(host, GameKind::Spades);
     auto* layout = overlay->body();
-    auto* level = new SegmentedControl;
-    for (int i = 0; i < kAiLevels; ++i)
-        level->addOption(aiLevelName(i), i);
-    level->setCurrentIndex(std::clamp(app().value(QStringLiteral("spades/level"), 1).toInt(), 0, kAiLevels - 1));
+    auto* level = new LevelPicker(QStringLiteral("spades"));
+    level->setLevel(app().value(QStringLiteral("spades/level"), level->level()).toInt());
     layout->addWidget(captioned(QuickSetup::tr("Difficulty"), level));
     auto* target = new SegmentedControl;
     for (int score : { 200, 300, 500 })
@@ -153,7 +183,7 @@ Overlay* openSpadesSetup(QWidget* host, std::function<void(int level, int target
     QPushButton* start = nullptr;
     layout->addLayout(buttonRow(overlay, &start));
     QObject::connect(start, &QPushButton::clicked, overlay, [overlay, level, target, onStart] {
-        const int lv = level->currentData().toInt();
+        const int lv = level->level();
         const int score = target->currentData().toInt();
         app().setValue(QStringLiteral("spades/level"), lv);
         app().setValue(QStringLiteral("spades/target"), score);
@@ -175,10 +205,8 @@ Overlay* openUnoSetup(QWidget* host, std::function<void(int opponents, int level
     if (!players->selectData(app().value(QStringLiteral("uno/players"), 4).toInt()))
         players->setCurrentIndex(2);
     layout->addWidget(captioned(QuickSetup::tr("Players (you included)"), players));
-    auto* level = new SegmentedControl;
-    for (int i = 0; i < kAiLevels; ++i)
-        level->addOption(aiLevelName(i), i);
-    level->setCurrentIndex(std::clamp(app().value(QStringLiteral("uno/level"), 1).toInt(), 0, kAiLevels - 1));
+    auto* level = new LevelPicker(QStringLiteral("uno"));
+    level->setLevel(app().value(QStringLiteral("uno/level"), level->level()).toInt());
     layout->addWidget(captioned(QuickSetup::tr("Computer players"), level));
     auto* target = new SegmentedControl;
     target->addOption(QuickSetup::tr("One round"), 0);
@@ -225,7 +253,7 @@ Overlay* openUnoSetup(QWidget* host, std::function<void(int opponents, int level
     });
     QObject::connect(start, &QPushButton::clicked, overlay, [overlay, players, level, target, stacking, onStart] {
         const int n = players->currentData().toInt();
-        const int lv = level->currentData().toInt();
+        const int lv = level->level();
         const int score = target->currentData().toInt();
         const bool stack = stacking->isChecked();
         app().setValue(QStringLiteral("uno/players"), n);

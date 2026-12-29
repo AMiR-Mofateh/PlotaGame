@@ -21,6 +21,9 @@ class Mancala {
 public:
     static constexpr GameKind kKind = GameKind::Mancala;
     static constexpr bool kChessLike = false;
+    static constexpr bool kReduce = false;
+    static constexpr int kOrderScale = 100;
+    static constexpr double kEvalScale = 160.0;
     static constexpr int kPits = 14;
     static constexpr int kSeedsPerPit = 4;
 
@@ -49,11 +52,17 @@ public:
     int score(int player) const { return m_pits[storeOf(player)]; }
 
     int evaluate(int player) const;
+    bool knownMargin(int& margin) const; // somebody already owns more than half of the seeds
     int orderScore(const Move& m) const;
     bool isNoisy(const Move&) const { return false; }
     uint64_t hash() const;
 
+    static constexpr int kFeatures = 9;
+    void features(std::array<int, kFeatures>& f) const; // for the player to move
+    int stage() const;                                  // 0 opening .. 2 endgame
+
     static Move think(const Mancala& s, const AiParams& params, const std::atomic<bool>* stop);
+    static Analysis analyze(const Mancala& s, int timeMs, const std::atomic<bool>* stop);
 
 private:
     std::array<int8_t, kPits> m_pits {};

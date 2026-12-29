@@ -84,11 +84,24 @@ Overlay* showRules(QWidget* host, GameKind kind)
     header->addLayout(titles, 1);
     body->addLayout(header);
     body->addWidget(makeDivider());
+    auto* tabs = new SegmentedControl;
+    tabs->addOption(QCoreApplication::translate("plota::Dialogs", "Rules"));
+    tabs->addOption(QCoreApplication::translate("plota::Dialogs", "Tips to win"));
+    body->addWidget(tabs);
     auto* rules = new QLabel(info.rules());
     rules->setWordWrap(true);
     rules->setTextFormat(Qt::RichText);
     rules->setStyleSheet(QStringLiteral("font-size: 10.5pt; line-height: 140%; color: #CBD5E1;"));
     body->addWidget(rules);
+    QObject::connect(tabs, &SegmentedControl::currentIndexChanged, overlay, [rules, info](int index) {
+        // The label keeps its size, so the dialog does not jump between the two pages.
+        rules->setMinimumHeight(rules->height());
+        rules->setAlignment(Qt::AlignTop | Qt::AlignLeading);
+        QString tips;
+        for (const QString& tip : info.tips())
+            tips += QStringLiteral("<p>\u2022 &nbsp;%1</p>").arg(tip.toHtmlEscaped());
+        rules->setText(index == 0 ? info.rules() : tips);
+    });
     auto* row = new QHBoxLayout;
     row->addStretch();
     auto* ok = makeButton(QCoreApplication::translate("plota::Dialogs", "Got it"), QStringLiteral("primary"));

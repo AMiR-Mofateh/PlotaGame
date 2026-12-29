@@ -73,7 +73,11 @@ int main(int argc, char* argv[])
     QCommandLineOption audioOption(QStringLiteral("render-audio"),
                                    QStringLiteral("Write every sound effect and a sample of each music style as WAV files into <dir> and exit."),
                                    QStringLiteral("dir"));
-    parser.addOptions({ dataDirOption, langOption, smokeOption, shotsOption, audioOption });
+    QCommandLineOption onlyOption(QStringLiteral("only"),
+                                  QStringLiteral("With --screenshots: just these groups (home, boards, coach, mines, spades, uno, online, pages)."),
+                                  QStringLiteral("groups"));
+    QCommandLineOption sizeOption(QStringLiteral("size"), QStringLiteral("With --screenshots: window size, e.g. 1280x800."), QStringLiteral("size"));
+    parser.addOptions({ dataDirOption, langOption, smokeOption, shotsOption, onlyOption, sizeOption, audioOption });
     parser.process(application);
 
     if (parser.isSet(audioOption)) {
@@ -106,7 +110,9 @@ int main(int argc, char* argv[])
     if (parser.isSet(shotsOption)) {
         const QString language = parser.value(langOption).isEmpty() ? QStringLiteral("en") : parser.value(langOption);
         plota::applyLanguage(language);
-        return finish(plota::runScreenshots(parser.value(shotsOption), language));
+        const QStringList side = parser.value(sizeOption).split(QLatin1Char('x'));
+        const QSize size = side.size() == 2 ? QSize(side[0].toInt(), side[1].toInt()) : QSize(1440, 900);
+        return finish(plota::runScreenshots(parser.value(shotsOption), language, parser.value(onlyOption), size));
     }
 
     plota::app().initialize(parser.value(dataDirOption));

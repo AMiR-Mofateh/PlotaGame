@@ -13,6 +13,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace plota {
@@ -28,6 +29,8 @@ constexpr int kPlayMs = 340;
 constexpr int kDrawMs = 300;
 constexpr int kDrawStepMs = 95;
 constexpr int kBubbleMs = 1350;
+constexpr int kFrameMs = 16;  // while something moves
+constexpr int kPulseMs = 100; // how often each glow changes while the table waits
 constexpr qreal kSeatScale = 0.42; // opponents' cards
 
 qreal clamp01(qreal t)
@@ -111,7 +114,7 @@ void UnoTable::noteClickedCard(int handIndex)
 void UnoTable::showHint(int handIndex)
 {
     m_hint = handIndex;
-    startTimer(false);
+    wake();
     update();
 }
 
@@ -169,6 +172,43 @@ QPointF UnoTable::seatAnchor(int seat) const
     const qreal theta = qDegreesToRadians(160.0 + (rel - 0.5) / qreal(n - 1) * 220.0);
     const QPointF c = centre();
     return c + QPointF(std::cos(theta) * width() * 0.41, std::sin(theta) * height() * 0.37);
+}
+
+QPointF UnoTable::seatTarget(int seat) const
+{
+    const QRectF badge = seatRect(seat);
+    QPointF d = centre() - seatAnchor(seat);
+    const qreal len = std::hypot(d.x(), d.y());
+    if (len > 1)
+        d /= len;
+    const QSizeF small = cardSize() * kSeatScale;
+    const qreal reach = std::abs(d.x()) * (badge.width() / 2 + small.width() * 1.2) + std::abs(d.y()) * (badge.height() / 2 + small.height() / 2) + 8;
+    return badge.center() + d * reach;
+}
+
+QRectF UnoTable::handBounds() const
+{
+    const QSizeF cs = cardSize();
+    QRectF bounds;
+    for (const Placed& pl : handLayout()) {
+        const qreal a = qDegreesToRadians(std::abs(pl.angle));
+        const qreal halfWidth = (cs.width() * std::cos(a) + cs.height() * std::sin(a)) / 2 + 16;
+        const qreal halfHeight = (cs.width() * std::sin(a) + cs.height() * std::cos(a)) / 2 + 16;
+        bounds |= QRectF(pl.centre.x() - halfWidth, pl.centre.y() - halfHeight, 2 * halfWidth, 2 * halfHeight);
+    }
+    return bounds.isNull() ? bounds : bounds.adjusted(-6, -cs.height() * 0.2, 6, 0); // cards rise a little under the mouse
+}
+
+QPointF UnoTable::pointOf(const Spot& spot, int seat) const
+{
+    switch (spot.place) {
+    case Spot::Deck: return deckPoint() + spot.offset;
+    case Spot::Discard: return discardPoint() + spot.offset;
+    case Spot::OwnHand: return handTarget() + spot.offset;
+    case Spot::Seat: return seatTarget(seat) + spot.offset;
+    case Spot::Free: break;
+    }
+    return spot.offset;
 }
 
 QRectF UnoTable::seatRect(int seat) const
@@ -302,18 +342,6 @@ void UnoTable::onUpdated(const std::vector<Event>& events)
         m_rng ^= m_rng << 5;
         return lo + (hi - lo) * (m_rng % 10000) / 10000.0;
     };
-    const QSizeF cs = cardSize();
-    auto towardCentre = [&](int seat) {
-        const QPointF a = seatRect(seat).center();
-        QPointF d = centre() - seatAnchor(seat);
-        const qreal len = std::hypot(d.x(), d.y());
-        if (len > 1)
-            d /= len;
-        const QSizeF small = cs * kSeatScale;
-        const qreal reach = std::abs(d.x()) * (seatRect(seat).width() / 2 + small.width() * 1.2) +
-                            std::abs(d.y()) * (seatRect(seat).height() / 2 + small.height() / 2) + 8;
-        return a + d * reach;
-    };
     auto bubble = [&](const QString& text, const QColor& color, int seat, qint64 at) {
         m_bubbles.push_back(Bubble { text, color, seat, at, int(kBubbleMs * std::max(0.6, f)) });
     };
@@ -331,8 +359,8 @@ void UnoTable::onUpdated(const std::vector<Event>& events)
                     const int seat = (e.player + i) % n;
                     const bool mine = seat == v.seat;
                     Flight fl;
-                    fl.from = deckPoint();
-                    fl.to = mine ? handTarget() : towardCentre(seat);
+                    fl.from.place = Spot::Deck;
+                    fl.to.place = mine ? Spot::OwnHand : Spot::Seat;
                     fl.fromAngle = random(-8, 8);
                     fl.toAngle = mine ? 0 : random(-20, 20);
                     fl.fromScale = 0.9;
@@ -353,8 +381,8 @@ void UnoTable::onUpdated(const std::vector<Event>& events)
         case Event::StartCard: {
             Flight fl;
             fl.code = e.card.code();
-            fl.from = deckPoint();
-            fl.to = discardPoint();
+            fl.from.place = Spot::Deck;
+            fl.to.place = Spot::Discard;
             fl.toAngle = random(-12, 12);
             fl.flip = true;
             fl.land = 0;
@@ -369,17 +397,22 @@ void UnoTable::onUpdated(const std::vector<Event>& events)
             const int seat = e.player;
             Flight fl;
             fl.code = e.card.code();
+            fl.seat = seat;
             if (seat == v.seat) {
-                fl.from = (m_clickedAt >= 0 && now() - m_clickedAt < 4000) ? m_clickedPos : handTarget();
+                if (m_clickedAt >= 0 && now() - m_clickedAt < 4000)
+                    fl.from.offset = m_clickedPos;
+                else
+                    fl.from.place = Spot::OwnHand;
                 m_clickedAt = -1;
             } else {
-                fl.from = towardCentre(seat);
+                fl.from.place = Spot::Seat;
                 fl.fromScale = kSeatScale;
                 fl.flip = true;
                 if (seat >= 0 && seat < int(m_shownCounts.size()))
                     m_shownCounts[size_t(seat)] = std::max(0, m_shownCounts[size_t(seat)] - 1);
             }
-            fl.to = discardPoint() + QPointF(random(-6, 6), random(-6, 6));
+            fl.to.place = Spot::Discard;
+            fl.to.offset = QPointF(random(-6, 6), random(-6, 6));
             fl.fromAngle = random(-10, 10);
             fl.toAngle = random(-24, 24);
             fl.land = 0;
@@ -405,8 +438,10 @@ void UnoTable::onUpdated(const std::vector<Event>& events)
                 Flight fl;
                 fl.code = mine && k < int(e.drawn.size()) ? e.drawn[size_t(k)].code() : -1;
                 fl.flip = mine && fl.code >= 0;
-                fl.from = deckPoint();
-                fl.to = mine ? handTarget() + QPointF(random(-30, 30), 0) : towardCentre(seat);
+                fl.from.place = Spot::Deck;
+                fl.to.place = mine ? Spot::OwnHand : Spot::Seat;
+                if (mine)
+                    fl.to.offset = QPointF(random(-30, 30), 0);
                 fl.fromAngle = random(-6, 6);
                 fl.toAngle = mine ? 0 : random(-20, 20);
                 fl.toScale = mine ? 1.0 : kSeatScale;
@@ -450,15 +485,15 @@ void UnoTable::onUpdated(const std::vector<Event>& events)
     }
     m_cursor = t;
     m_shownDirection = v.direction;
-    startTimer(true);
+    wake();
     update();
 }
 
-void UnoTable::startTimer(bool fast)
+void UnoTable::wake()
 {
-    const int interval = fast ? 16 : 40;
-    if (!m_timer->isActive() || m_timer->interval() > interval)
-        m_timer->start(interval);
+    m_idle = false;
+    if (!m_timer->isActive() || m_timer->interval() != kFrameMs)
+        m_timer->start(kFrameMs);
 }
 
 void UnoTable::tick()
@@ -475,7 +510,7 @@ void UnoTable::tick()
         fl.landed = true;
         switch (fl.land) {
         case 0:
-            m_discard.push_back(Pile { Card::fromCode(fl.code), fl.toAngle, fl.to - discardPoint() });
+            m_discard.push_back(Pile { Card::fromCode(fl.code), fl.toAngle, fl.to.offset });
             while (m_discard.size() > 7)
                 m_discard.pop_front();
             if (fl.color != m_shownColor) {
@@ -501,7 +536,7 @@ void UnoTable::tick()
     const bool busy = !m_flights.empty() || !m_bubbles.empty() || (m_reverseAt >= 0 && t - m_reverseAt < 800) ||
                       (m_colorAt >= 0 && t - m_colorAt < 700);
     if (busy) {
-        startTimer(true);
+        wake();
         update();
         return;
     }
@@ -513,28 +548,31 @@ void UnoTable::tick()
         m_shownColor = v.activeColor;
     }
     m_reverseAt = -1;
-    if (m_timer->interval() < 40) {
-        update(); // settle on the final frame
-        m_timer->start(40);
-        return;
-    }
-    // Idle: only the pulsing turn indicator and the playable cards move.
+
+    // From here on only a few glows move: the seat to play, the cards we may play, the draw pile and
+    // the button to catch somebody. They take turns, one small area per frame, so waiting for the
+    // player costs next to nothing.
+    std::array<QRectF, 4> areas;
+    int count = 0;
     const bool playing = v.phase == Phase::Turn || v.phase == Phase::Drawn;
-    if (!playing && v.vulnerable < 0 && m_hint < 0) {
-        m_timer->stop();
-        return;
-    }
     if (playing && v.current >= 0 && v.current < v.players)
-        update(seatRect(v.current).adjusted(-18, -18, 18, 18).toAlignedRect());
+        areas[size_t(count++)] = seatRect(v.current).adjusted(-16, -16, 16, 16);
     if (v.myTurn() || m_hint >= 0) {
-        const QSizeF cs = cardSize();
-        update(QRectF(0, handTarget().y() - cs.height(), width(), cs.height() * 1.8).toAlignedRect());
-        update(drawPileRect().adjusted(-20, -20, 20, 40).toAlignedRect());
+        areas[size_t(count++)] = handBounds();
+        areas[size_t(count++)] = drawPileRect().adjusted(-14, -14, 14, 14);
     }
     if (v.vulnerable >= 0 && v.vulnerable != v.seat)
-        update(catchRect(v.vulnerable).adjusted(-10, -10, 10, 10).toAlignedRect());
-    if (m_controller->turnTimeLeftMs() >= 0)
-        update(seatRect(v.seat).adjusted(-18, -18, 18, 18).toAlignedRect());
+        areas[size_t(count++)] = catchRect(v.vulnerable).adjusted(-8, -8, 8, 8);
+    if (!m_idle) {
+        m_idle = true;
+        update(); // settle on the final frame
+    } else if (count > 0) {
+        update(areas[size_t(m_idleArea++ % count)].toAlignedRect());
+    }
+    if (count == 0)
+        m_timer->stop();
+    else if (m_timer->interval() != kPulseMs / count)
+        m_timer->start(kPulseMs / count);
 }
 
 // --- painting ----------------------------------------------------------------------------------------
@@ -877,8 +915,9 @@ void UnoTable::paintBubbles(QPainter& p, qint64 t)
     }
 }
 
-void UnoTable::paintEvent(QPaintEvent*)
+void UnoTable::paintEvent(QPaintEvent* event)
 {
+    const QRectF dirty = event->rect();
     QPainter p(this);
     ensureBackground();
     p.drawPixmap(0, 0, m_background);
@@ -892,19 +931,25 @@ void UnoTable::paintEvent(QPaintEvent*)
     }
     const PlayerView& v = m_controller->view();
     const qint64 t = now();
-    paintCentre(p, t);
+    // Small updates skip whatever is far away (with a generous margin for fans, glows and shadows).
+    const QSizeF cs = cardSize();
+    const QPointF c = centre();
+    if (dirty.intersects(QRectF(c.x() - cs.width() * 3, c.y() - cs.height() * 1.3, cs.width() * 6, cs.height() * 2.6)))
+        paintCentre(p, t);
     for (int s = 0; s < v.players; ++s)
-        if (s != v.seat)
+        if (s != v.seat && dirty.intersects(seatRect(s).adjusted(-cs.width() * 3, -cs.height() * 2, cs.width() * 3, cs.height() * 2)))
             paintSeat(p, s);
-    paintSeat(p, v.seat);
-    paintHand(p, t);
+    if (dirty.intersects(seatRect(v.seat).adjusted(-20, -20, 20, 20)))
+        paintSeat(p, v.seat);
+    if (dirty.intersects(handBounds().adjusted(-20, -20, 20, 20)))
+        paintHand(p, t);
 
     // Cards in flight.
     for (const Flight& fl : m_flights) {
         if (t < fl.start)
             continue;
         const qreal k = easeOutCubic(clamp01((t - fl.start) / qreal(std::max(1, fl.ms))));
-        const QPointF pos = lerp(fl.from, fl.to, k);
+        const QPointF pos = lerp(pointOf(fl.from, fl.seat), pointOf(fl.to, fl.seat), k);
         const qreal angle = fl.fromAngle + (fl.toAngle - fl.fromAngle) * k;
         const qreal scale = fl.fromScale + (fl.toScale - fl.fromScale) * k;
         int code = fl.code;

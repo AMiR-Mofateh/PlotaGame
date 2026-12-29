@@ -12,6 +12,7 @@
 
 #include <array>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <random>
 
@@ -37,6 +38,7 @@ struct SessionConfig {
     qint64 incMs = 0;
     int userSeat = 0;   // seat of the signed-in user, -1 when they are not a player
     bool replay = false;
+    bool coach = false; // games against the computer: warn before blunders (then unrated)
 };
 
 // Drives one match: owns the rules object, the move history, the clocks and the
@@ -73,6 +75,8 @@ public:
 
     void start();
     bool submitHumanMove(const Move& m);
+    // Asked before a move of a local player is made; `false` holds it back (the coach has doubts).
+    void setMoveGuard(std::function<bool(const Move&)> guard) { m_guard = std::move(guard); }
     bool applyRemoteMove(const QString& encoded, int ply, qint64 clock0, qint64 clock1);
     void setClocks(qint64 clock0, qint64 clock1);
     void undo();
@@ -84,6 +88,7 @@ public:
 
 signals:
     void movePlayed(const plota::Move& move, int seat, std::shared_ptr<const plota::IGame> before);
+    void moveHeldBack(const plota::Move& move);
     void positionReset();
     void turnChanged(int seat);
     void thinkingChanged(bool thinking);
@@ -111,6 +116,7 @@ private:
     QString m_reason;
     bool m_thinking = false;
     bool m_assisted = false;
+    std::function<bool(const Move&)> m_guard;
     quint64 m_aiToken = 0;
     quint64 m_hintToken = 0;
     std::shared_ptr<std::atomic<bool>> m_stop;

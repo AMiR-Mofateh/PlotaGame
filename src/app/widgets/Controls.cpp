@@ -5,9 +5,11 @@
 #include "widgets/Effects.h"
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QStyle>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
 #include <cmath>
@@ -332,6 +334,25 @@ void LogoWidget::paintEvent(QPaintEvent*)
     theme::paintLogo(p, QRectF(rect()));
 }
 
+// ------------------------------------------------------------ ElidedLabel
+
+ElidedLabel::ElidedLabel(const QString& role, QWidget* parent)
+    : QLabel(parent)
+{
+    if (!role.isEmpty())
+        setProperty("role", role);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    alignLeading(this);
+}
+
+void ElidedLabel::paintEvent(QPaintEvent*)
+{
+    QPainter p(this);
+    const QString shown = fontMetrics().elidedText(text(), Qt::ElideRight, width());
+    setToolTip(shown == text() ? QString() : text());
+    style()->drawItemText(&p, rect(), int(Qt::AlignLeading | Qt::AlignVCenter), palette(), isEnabled(), shown, foregroundRole());
+}
+
 // ------------------------------------------------------------ StatTile
 
 StatTile::StatTile(const QString& caption, QWidget* parent)
@@ -345,6 +366,8 @@ StatTile::StatTile(const QString& caption, QWidget* parent)
     layout->setSpacing(2);
     m_value->setFont(theme::font(17, QFont::ExtraBold));
     theme::setRole(m_caption, "role", QStringLiteral("muted"));
+    alignLeading(m_value);
+    alignLeading(m_caption);
     layout->addWidget(m_value);
     layout->addWidget(m_caption);
 }
@@ -414,9 +437,16 @@ void toggleMusic(QWidget* toastHost)
                               : QCoreApplication::translate("plota::Controls", "Music off"));
 }
 
+void alignLeading(QLabel* label)
+{
+    if (QGuiApplication::isRightToLeft())
+        label->setAlignment(Qt::AlignRight | Qt::AlignAbsolute | Qt::AlignVCenter);
+}
+
 QLabel* makeLabel(const QString& text, const QString& role, QWidget* parent)
 {
     auto* l = new QLabel(text, parent);
+    alignLeading(l);
     if (!role.isEmpty())
         l->setProperty("role", role);
     return l;

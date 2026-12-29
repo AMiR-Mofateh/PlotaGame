@@ -23,6 +23,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QRandomGenerator>
+#include <QThreadPool>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -143,7 +144,9 @@ void UnoPage::buildUi()
     m_hintBtn = makeIconButton(icons::Icon::Hint, tr("Hint (H)"));
     m_soundBtn = makeIconButton(icons::Icon::SoundOn, tr("Sound on/off"));
     m_rulesBtn = makeIconButton(icons::Icon::Rules, tr("How to play"));
-    for (QPushButton* b : { m_hintBtn, makeMusicButton(), m_soundBtn, m_rulesBtn })
+    auto* fullBtn = makeIconButton(icons::Icon::Expand, tr("Full screen (F11)"));
+    connect(fullBtn, &QPushButton::clicked, this, &PlayPage::immersiveToggled);
+    for (QPushButton* b : { m_hintBtn, makeMusicButton(), m_soundBtn, m_rulesBtn, fullBtn })
         bar->addWidget(b);
     left->addLayout(bar);
 
@@ -177,6 +180,7 @@ void UnoPage::buildUi()
     root->addLayout(left, 1);
 
     auto* side = makeCard(this);
+    m_side = side;
     side->setFixedWidth(300);
     auto* sl = new QVBoxLayout(side);
     sl->setContentsMargins(18, 18, 18, 18);
@@ -204,7 +208,7 @@ void UnoPage::buildUi()
     m_chatRow->hide();
     root->addWidget(side);
 
-    for (QPushButton* b : { m_backBtn, m_hintBtn, m_soundBtn, m_rulesBtn, m_drawBtn, m_keepBtn, m_unoBtn })
+    for (QPushButton* b : { m_backBtn, m_hintBtn, m_soundBtn, m_rulesBtn, fullBtn, m_drawBtn, m_keepBtn, m_unoBtn })
         b->setFocusPolicy(Qt::NoFocus);
 
     connect(m_backBtn, &QPushButton::clicked, this, &UnoPage::requestExit);
@@ -439,6 +443,7 @@ void UnoPage::onUpdated(const std::vector<Event>& events)
 {
     if (!m_controller)
         return;
+    ++m_hintToken;
     bool roundOver = false;
     bool gameOver = false;
     bool dealt = false;
@@ -653,6 +658,17 @@ void UnoPage::pressUno()
     refresh();
 }
 
+void UnoPage::setImmersive(bool on)
+{
+    m_side->setVisible(!on);
+    layout()->setContentsMargins(on ? QMargins(18, 12, 18, 12) : QMargins(26, 20, 26, 22));
+}
+
+QColor UnoPage::ambience() const
+{
+    return theme::gameColor(GameKind::Uno);
+}
+
 void UnoPage::giveHint()
 {
     if (!m_controller || m_over)
@@ -660,8 +676,27 @@ void UnoPage::giveHint()
     const PlayerView& v = m_controller->view();
     if (!v.myTurn())
         return;
-    const Decision d = decide(v, 3, QRandomGenerator::global()->generate64());
-    if (d.kind == Decision::Play && d.index >= 0) {
+    // The best player plays out many possible deals: that happens off the interface thread.
+    const quint64 token = ++m_hintToken;
+    const uint64_t seed = QRandomGenerator::global()->generate64();
+    QPointer<UnoPage> self(this);
+    QThreadPool::globalInstance()->start([self, token, view = v, seed] {
+        const Decision d = decide(view, kAiLevelCount - 1, seed);
+        QMetaObject::invokeMethod(qApp, [self, token, d] {
+            if (self && self->m_hintToken == token)
+                self->showHint(d);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void UnoPage::showHint(const Decision& d)
+{
+    if (!m_controller || m_over)
+        return;
+    const PlayerView& v = m_controller->view();
+    if (!v.myTurn())
+        return;
+    if (d.kind == Decision::Play && d.index >= 0 && d.index < int(v.hand.size())) {
         m_table->showHint(d.index);
         QString text = tr("Try %1.").arg(unoart::cardName(v.hand[size_t(d.index)]));
         if (v.hand.size() == 2)
@@ -755,15 +790,24 @@ void UnoPage::showGameOver()
     info.title = won ? tr("You win!") : tr("%1 wins").arg(m_controller->seats().value(v.gameWinner).name);
     info.accent = won ? theme::kSuccess : theme::kDanger;
     info.celebrate = won;
-    info.subtitle = v.rules.targetScore > 0 ? tr("First to %1 points after %2 rounds").arg(v.rules.targetScore).arg(v.round)
-                                            : tr("Single round");
+    if (v.rules.targetScore <= 0)
+        info.subtitle = tr("Single round");
+    else if (v.round == 1)
+        info.subtitle = tr("First to %1 points in a single round").arg(v.rules.targetScore);
+    else
+        info.subtitle = tr("First to %1 points after %2 rounds").arg(v.rules.targetScore).arg(v.round);
     info.stats.append({ tr("Your score"), QString::number(v.scores[size_t(v.seat)]), theme::kAccent });
     info.stats.append({ tr("Place"), QStringLiteral("%1 / %2").arg(place).arg(v.players), won ? theme::kSuccess : QColor() });
     info.stats.append({ tr("Rounds"), QString::number(v.round), QColor() });
     info.primaryText = online ? tr("Back to the table") : tr("Play again");
     info.leaveText = online ? tr("Leave the table") : tr("Back to games");
     info.showReview = false;
+    const int otherLevel = online ? -1 : addLevelAdvice(info, QString::fromLatin1(gameInfo(GameKind::Uno).id), m_level, m_newBadge);
     auto* overlay = new GameOverOverlay(window(), info);
+    connect(overlay, &GameOverOverlay::extra, this, [this, otherLevel] {
+        app().setValue(QStringLiteral("uno/level"), otherLevel);
+        startLocal(m_opponents, otherLevel, m_rules);
+    });
     connect(overlay, &GameOverOverlay::playAgain, this, [this, online] {
         if (online)
             emit exitRequested(true);
@@ -804,7 +848,9 @@ void UnoPage::record(bool won, const QString& reason)
     rec.reason = reason;
     rec.durationSec = int(m_clock.elapsed() / 1000);
     rec.rated = false;
+    const bool hadBadge = rec.aiLevel >= 0 && user->hasBeaten(rec.game, rec.aiLevel);
     app().users().recordMatch(*user, rec, 0);
+    m_newBadge = !hadBadge && rec.aiLevel >= 0 && user->hasBeaten(rec.game, rec.aiLevel);
     app().notifyStatsChanged();
 }
 
@@ -827,6 +873,8 @@ void UnoPage::keyPressEvent(QKeyEvent* event)
         toggleMusic(window());
         return;
     case Qt::Key_Escape:
+        if (window()->isFullScreen())
+            break; // the main window leaves full screen first
         requestExit();
         return;
     default:

@@ -5,6 +5,9 @@
 #include "Icons.h"
 #include "Theme.h"
 #include "game/BoardView.h"
+#include "game/Coach.h"
+#include "game/EvalWidgets.h"
+#include "game/MoveTable.h"
 #include "games/Chess.h"
 #include "games/Checkers.h"
 #include "games/Mancala.h"
@@ -12,6 +15,8 @@
 #include "net/GameClient.h"
 #include "overlays/Dialogs.h"
 #include "overlays/GameOver.h"
+#include "overlays/GameSetup.h"
+#include "widgets/CoachBar.h"
 #include "widgets/Controls.h"
 #include "widgets/Effects.h"
 #include "widgets/GameArt.h"
@@ -27,6 +32,9 @@
 #include <QScrollBar>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <algorithm>
+#include <cmath>
 
 namespace plota {
 
@@ -49,6 +57,7 @@ public:
         nameRow->setSpacing(6);
         m_token = new SideToken(this);
         m_name = new QLabel(this);
+        alignLeading(m_name);
         m_name->setFont(theme::font(10.5, QFont::Bold));
         nameRow->addWidget(m_token);
         nameRow->addWidget(m_name, 1);
@@ -89,8 +98,7 @@ public:
 
     void setClock(const QString& text, bool visible, bool low, bool running)
     {
-        if (m_clock->isVisible() != visible)
-            m_clock->setVisible(visible);
+        m_clock->setVisible(visible); // not "if it is visible": the page may be set up before it is shown
         if (m_clock->text() != text)
             m_clock->setText(text);
         const int state = (low ? 2 : 0) | (running ? 1 : 0);
@@ -103,10 +111,9 @@ public:
 
     void setScore(const QString& text)
     {
-        if (m_score->text() == text && m_score->isVisible() == !text.isEmpty())
-            return;
         m_score->setVisible(!text.isEmpty());
-        m_score->setText(text);
+        if (m_score->text() != text)
+            m_score->setText(text);
     }
 
     void setActive(bool active)
@@ -130,6 +137,57 @@ private:
     QString m_playerKey;
     int m_active = -1;
     int m_clockState = -1;
+};
+
+// ------------------------------------------------------------------- BoardArea
+
+// Holds the board and, right beside it, the bar with the winning chances.
+class BoardArea : public QWidget {
+public:
+    explicit BoardArea(QWidget* parent = nullptr)
+        : QWidget(parent)
+        , m_bar(new EvalBar(this))
+    {
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        m_bar->hide();
+    }
+
+    EvalBar* bar() const { return m_bar; }
+    void setBoard(BoardView* board)
+    {
+        m_board = board;
+        if (board) {
+            place();
+            board->show();
+            m_bar->raise();
+        }
+    }
+    void setBarVisible(bool on)
+    {
+        m_bar->setVisible(on);
+        place();
+    }
+    QSize minimumSizeHint() const override { return { 300, 300 }; }
+
+protected:
+    void resizeEvent(QResizeEvent*) override { place(); }
+
+private:
+    void place()
+    {
+        if (!m_board)
+            return;
+        const bool bar = m_bar->isVisibleTo(this);
+        m_board->setGeometry(bar ? rect().adjusted(kBarSpace, 0, 0, 0) : rect());
+        if (!bar)
+            return;
+        const QRect board = m_board->boardGeometry().toAlignedRect().translated(m_board->pos());
+        m_bar->setGeometry(board.left() - kBarSpace, board.top(), m_bar->width(), board.height());
+    }
+
+    static constexpr int kBarSpace = 30;
+    EvalBar* m_bar;
+    QPointer<BoardView> m_board;
 };
 
 // ------------------------------------------------------------------- helpers
@@ -160,15 +218,6 @@ SessionConfig onlineConfigFromStart(const QJsonObject& info)
 }
 
 namespace {
-
-QIcon seatDot(GameKind kind, int seat)
-{
-    QPixmap pm(24, 24);
-    pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    paintSideToken(p, kind, seat, QRectF(2, 2, 20, 20));
-    return QIcon(pm);
-}
 
 QString statusStyle(const QColor& color)
 {
@@ -224,18 +273,19 @@ void GamePage::buildUi()
     auto* titles = new QVBoxLayout;
     titles->setSpacing(0);
     m_title = makeLabel(QString(), QStringLiteral("h1"));
-    m_subtitle = makeLabel(QString(), QStringLiteral("dim"));
+    m_subtitle = new ElidedLabel(QStringLiteral("dim"));
     titles->addWidget(m_title);
     titles->addWidget(m_subtitle);
     bar->addSpacing(6);
-    bar->addLayout(titles);
-    bar->addStretch();
+    bar->addLayout(titles, 1);
     m_hintBtn = makeIconButton(icons::Icon::Hint, tr("Hint (H)"));
     m_undoBtn = makeIconButton(icons::Icon::Undo, tr("Undo (Ctrl+Z)"));
     m_restartBtn = makeIconButton(icons::Icon::Restart, tr("Restart"));
     m_soundBtn = makeIconButton(icons::Icon::SoundOn, tr("Sound on/off"));
     m_rulesBtn = makeIconButton(icons::Icon::Rules, tr("How to play"));
-    for (QPushButton* b : { m_hintBtn, m_undoBtn, m_restartBtn, makeMusicButton(), m_soundBtn, m_rulesBtn })
+    m_panelBtn = makeIconButton(icons::Icon::Panel, tr("Show or hide the side panel"));
+    auto* fullBtn = makeIconButton(icons::Icon::Expand, tr("Full screen (F11)"));
+    for (QPushButton* b : { m_hintBtn, m_undoBtn, m_restartBtn, makeMusicButton(), m_soundBtn, m_rulesBtn, m_panelBtn, fullBtn })
         bar->addWidget(b);
     left->addLayout(bar);
 
@@ -243,12 +293,17 @@ void GamePage::buildUi()
     m_status->setAlignment(Qt::AlignCenter);
     left->addWidget(m_status, 0, Qt::AlignHCenter);
 
-    m_boardHost = new QWidget(this);
-    m_boardLayout = new QVBoxLayout(m_boardHost);
-    m_boardLayout->setContentsMargins(0, 0, 0, 0);
+    m_boardHost = new BoardArea(this);
+    m_evalBar = m_boardHost->bar();
     left->addWidget(m_boardHost, 1);
 
+    m_coachBar = new CoachBar(this);
+    left->addWidget(m_coachBar);
+    m_graph = new EvalGraph(this);
+    left->addWidget(m_graph);
+
     m_replayBar = new QWidget(this);
+    m_replayBar->setLayoutDirection(Qt::LeftToRight); // like the notation and the curve, in every language
     auto* rb = new QHBoxLayout(m_replayBar);
     rb->setContentsMargins(0, 0, 0, 0);
     rb->setSpacing(8);
@@ -258,16 +313,18 @@ void GamePage::buildUi()
     m_replayPlay = makeIconButton(icons::Icon::Play, tr("Play / pause"));
     auto* next = makeIconButton(icons::Icon::Next, tr("Next move"));
     auto* last = makeIconButton(icons::Icon::Last, tr("End"));
+    m_keyMoment = makeButton(tr("Next mistake (K)"), QString(), icons::Icon::Chart, true);
     m_replayLabel = makeLabel(QString(), QStringLiteral("dim"));
     m_replayLabel->setMinimumWidth(120);
     m_replayLabel->setAlignment(Qt::AlignCenter);
-    for (QWidget* w : std::initializer_list<QWidget*> { first, prev, m_replayPlay, next, last, m_replayLabel })
+    for (QWidget* w : std::initializer_list<QWidget*> { first, prev, m_replayPlay, next, last, m_replayLabel, m_keyMoment })
         rb->addWidget(w);
     rb->addStretch();
     left->addWidget(m_replayBar);
     root->addLayout(left, 1);
 
     auto* side = makeCard(this);
+    m_side = side;
     side->setFixedWidth(340);
     auto* sl = new QVBoxLayout(side);
     sl->setContentsMargins(16, 16, 16, 16);
@@ -275,11 +332,7 @@ void GamePage::buildUi()
     m_topPanel = new PlayerPanel(side);
     sl->addWidget(m_topPanel);
     sl->addWidget(makeLabel(tr("Moves"), QStringLiteral("muted")));
-    m_moves = new QListWidget(side);
-    m_moves->setIconSize(QSize(16, 16));
-    m_moves->setSelectionMode(QAbstractItemView::NoSelection);
-    m_moves->setFocusPolicy(Qt::NoFocus);
-    m_moves->setLayoutDirection(Qt::LeftToRight); // move notation is always left-to-right
+    m_moves = new MoveTable(side);
     sl->addWidget(m_moves, 1);
 
     m_chatBox = new QWidget(side);
@@ -316,6 +369,23 @@ void GamePage::buildUi()
     root->addWidget(side);
 
     connect(m_backBtn, &QPushButton::clicked, this, &GamePage::requestExit);
+    connect(fullBtn, &QPushButton::clicked, this, &PlayPage::immersiveToggled);
+    connect(m_panelBtn, &QPushButton::clicked, this, [this] {
+        const bool show = !m_side->isVisibleTo(this);
+        m_side->setVisible(show);
+        app().setValue(QStringLiteral("game/panel"), show);
+    });
+    connect(m_coachBar, &CoachBar::primaryClicked, this, [this] {
+        if (const auto action = m_coachPrimary)
+            action();
+    });
+    connect(m_coachBar, &CoachBar::secondaryClicked, this, [this] {
+        if (const auto action = m_coachSecondary)
+            action();
+    });
+    connect(m_graph, &EvalGraph::plyChosen, this, &GamePage::replayJump);
+    connect(m_moves, &MoveTable::plyClicked, this, &GamePage::replayJump);
+    connect(m_keyMoment, &QPushButton::clicked, this, &GamePage::nextKeyMoment);
     connect(m_hintBtn, &QPushButton::clicked, this, [this] {
         if (m_session && m_session->canHint()) {
             m_session->requestHint();
@@ -404,33 +474,43 @@ void GamePage::buildUi()
 void GamePage::installSession(const SessionConfig& config)
 {
     m_replayTimer->stop();
-    if (m_session) {
-        m_session->disconnect(this);
-        m_session->deleteLater();
-        m_session = nullptr;
-    }
-    if (m_board) {
-        m_board->setSession(nullptr);
-        m_board->deleteLater();
-        m_board = nullptr;
-    }
+    dropSession();
     m_recorded = false;
     m_exiting = false;
+    m_newBadge = false;
+    m_warnedPly = -1;
     m_session = new GameSession(config, this);
     m_board = createBoardView(config.kind, m_boardHost);
-    m_boardLayout->addWidget(m_board);
+    m_boardHost->setBoard(m_board);
     m_bottomSeat = config.userSeat >= 0 ? config.userSeat : 0;
     m_board->setPerspective(m_bottomSeat);
     m_board->setSession(m_session);
     m_board->setFocus();
+    m_evalBar->setSides(theme::seatColor(config.kind, m_bottomSeat), theme::seatColor(config.kind, m_bottomSeat ^ 1));
+    m_evalBar->setChance(0.5);
+    const bool coaching = config.coach && config.mode == MatchMode::Ai && !config.replay && config.userSeat >= 0;
+    if (coaching) {
+        m_coach = new Coach(m_session, config.userSeat, m_session);
+        m_session->setMoveGuard([this](const Move& m) { return coachAllows(m); });
+        connect(m_coach, &Coach::chanceChanged, this, &GamePage::onChanceChanged);
+    }
+    m_boardHost->setBarVisible(coaching || config.replay);
+    m_coachBar->setVisible(config.mode != MatchMode::Online || config.replay);
+    m_graph->setVisible(config.replay);
+    emit ambienceChanged();
 
     connect(m_session, &GameSession::movePlayed, this, [this](const Move& m, int seat, std::shared_ptr<const IGame>) {
         appendMove(m, seat);
         refreshPanels();
         refreshStatus();
         refreshButtons();
+        refreshSubtitle();
         if (m_session->config().replay)
             return;
+        if (m_coach && seat == m_session->config().userSeat)
+            coachComment();
+        else if (!m_coach && m_session->moves().size() % 10 == 0)
+            showTip();
         const IGame& g = m_session->game();
         if (g.isOver())
             return;
@@ -442,6 +522,8 @@ void GamePage::installSession(const SessionConfig& config)
     });
     connect(m_session, &GameSession::positionReset, this, [this] {
         rebuildMoveList();
+        refreshSubtitle();
+        m_warnedPly = -1;
         refreshPanels();
         refreshStatus();
         refreshButtons();
@@ -482,7 +564,8 @@ void GamePage::installSession(const SessionConfig& config)
     }
     if (config.replay)
         subtitle = tr("Replay - %1 vs %2").arg(config.seats[0].name, config.seats[1].name);
-    m_subtitle->setText(subtitle);
+    m_subtitleText = subtitle;
+    refreshSubtitle();
 
     const bool online = config.mode == MatchMode::Online && !config.replay;
     m_chatBox->setVisible(online);
@@ -494,6 +577,220 @@ void GamePage::installSession(const SessionConfig& config)
     refreshPanels();
     refreshStatus();
     refreshButtons();
+    if (coaching)
+        coachSay(CoachBar::Tone::Tip, tr("I am watching. If a move looks like a big mistake, I will ask before it is played."));
+    else
+        showTip();
+}
+
+void GamePage::dropSession()
+{
+    // The coach and the review belong to the session and go with it.
+    m_coach = nullptr;
+    m_review = nullptr;
+    m_graph->setReview(nullptr, 0);
+    if (m_board) {
+        m_board->setSession(nullptr);
+        m_board->deleteLater();
+        m_board = nullptr;
+    }
+    if (m_session) {
+        m_session->disconnect(this);
+        m_session->setMoveGuard({});
+        m_session->deleteLater();
+        m_session = nullptr;
+    }
+}
+
+// The opening of a chess game is part of its title.
+void GamePage::refreshSubtitle()
+{
+    QString text = m_subtitleText;
+    if (m_session && m_session->kind() == GameKind::Chess) {
+        ChessPosition position;
+        QString opening;
+        const QList<Move>& moves = m_session->moves();
+        for (int i = 0; i < std::min<int>(24, int(moves.size())); ++i) {
+            position.play(moves[i]);
+            const QString name = openings::nameOf(position);
+            if (!name.isEmpty())
+                opening = name;
+        }
+        if (!opening.isEmpty())
+            text += QStringLiteral("  \u00B7  ") + opening;
+    }
+    m_subtitle->setText(text);
+}
+
+void GamePage::setImmersive(bool on)
+{
+    m_side->setVisible(!on && app().value(QStringLiteral("game/panel"), true).toBool());
+    layout()->setContentsMargins(on ? QMargins(18, 12, 18, 12) : QMargins(26, 20, 26, 22));
+}
+
+QColor GamePage::ambience() const
+{
+    return m_session ? theme::gameColor(m_session->kind()) : QColor();
+}
+
+// ------------------------------------------------------------------- coach
+
+void GamePage::coachSay(CoachBar::Tone tone, const QString& text, const QString& primary, std::function<void()> onPrimary,
+                        const QString& secondary, std::function<void()> onSecondary)
+{
+    m_coachPrimary = std::move(onPrimary);
+    m_coachSecondary = std::move(onSecondary);
+    m_coachBar->setMessage(tone, text, primary, secondary);
+}
+
+void GamePage::showTip()
+{
+    if (!m_session)
+        return;
+    const QStringList tips = gameInfo(m_session->kind()).tips();
+    if (!tips.isEmpty())
+        coachSay(CoachBar::Tone::Quiet, tips[m_tip++ % tips.size()]);
+}
+
+// Asked before a move is made. A serious mistake is held back once, with the reason.
+bool GamePage::coachAllows(const Move& m)
+{
+    if (!m_coach || !m_session)
+        return true;
+    const int ply = int(m_session->moves().size());
+    m_verdict = m_coach->judge(m);
+    m_verdictNotation = inlineNotation(m_session->game().notation(m));
+    if (!m_verdict.known || m_verdict.loss() < 0.20 || (m_warnedPly == ply && m_warnedMove == m))
+        return true;
+    m_warnedPly = ply;
+    m_warnedMove = m;
+    QString text = tr("Wait! %1 would drop your winning chances from %2% to %3%.")
+                       .arg(m_verdictNotation)
+                       .arg(int(std::lround(100 * m_verdict.before)))
+                       .arg(int(std::lround(100 * m_verdict.after)));
+    const QString reply = m_coach->replyTo(m);
+    if (!reply.isEmpty())
+        text += QLatin1Char(' ') + tr("The answer would be %1.").arg(inlineNotation(reply));
+    const Move best = m_verdict.best;
+    coachSay(CoachBar::Tone::Warning, text, tr("Show a better move"), [this, best] {
+        if (m_board)
+            m_board->showHint(best);
+    }, tr("Play it anyway"), [this, m] {
+        if (m_session)
+            m_session->submitHumanMove(m);
+    });
+    app().play(Sfx::Notify);
+    return false;
+}
+
+void GamePage::coachComment()
+{
+    const Coach::Verdict& v = m_verdict;
+    if (!v.known) {
+        showTip();
+        return;
+    }
+    const QString& move = m_verdictNotation;
+    const double loss = v.loss();
+    if (v.onlyMove && loss < 0.02)
+        coachSay(CoachBar::Tone::Good, tr("Excellent! %1 was the only good move.").arg(move));
+    else if (loss < 0.02)
+        coachSay(CoachBar::Tone::Good, tr("%1 - well played.").arg(move));
+    else if (loss < 0.06)
+        coachSay(CoachBar::Tone::Quiet, tr("%1 is fine.").arg(move));
+    else if (loss < 0.12)
+        coachSay(CoachBar::Tone::Tip, tr("%1 is playable, but %2 was a bit better.").arg(move, inlineNotation(v.bestNotation)));
+    else
+        coachSay(CoachBar::Tone::Warning, tr("%1 was not the best. %2 would have been clearly stronger.").arg(move, inlineNotation(v.bestNotation)));
+}
+
+void GamePage::onChanceChanged(double chance)
+{
+    // A jump on our turn means the computer has slipped.
+    const bool ourTurn = m_session && !m_session->isOver() && m_session->game().toMove() == m_session->config().userSeat;
+    if (ourTurn && m_verdict.known && chance > m_verdict.after + 0.18 && chance > 0.55)
+        coachSay(CoachBar::Tone::Good, tr("That was a mistake by the computer. There is something to win here - look closely!"));
+    m_evalBar->setChance(chance);
+}
+
+// ------------------------------------------------------------------- review
+
+void GamePage::startReview()
+{
+    m_review = new GameReview(m_session->kind(), m_replayMoves, m_session);
+    m_moves->reset(m_session->kind());
+    for (const GameReview::Item& item : m_review->items())
+        m_moves->addMove(item.seat, item.notation);
+    m_moves->setClickable(true);
+    m_moves->setCurrent(0);
+    m_graph->setColor(theme::seatColor(m_session->kind(), m_bottomSeat));
+    m_graph->setReview(m_review, m_bottomSeat);
+    connect(m_review, &GameReview::advanced, this, [this] {
+        const auto& items = m_review->items();
+        for (int i = 0; i < int(items.size()); ++i)
+            if (items[size_t(i)].grade != MoveGrade::None)
+                m_moves->setGrade(i, items[size_t(i)].grade);
+        refreshReview();
+        refreshPanels();
+    });
+    m_review->start();
+    refreshReview();
+}
+
+void GamePage::refreshReview()
+{
+    if (!m_review)
+        return;
+    m_graph->setCurrent(m_replayIndex);
+    m_graph->refresh();
+    m_moves->setCurrent(m_replayIndex);
+    m_keyMoment->setEnabled(m_review->nextKeyMoment(0) >= 0);
+    const double chance = m_review->chanceAt(m_replayIndex);
+    if (chance >= 0.0)
+        m_evalBar->setChance(m_bottomSeat == 0 ? chance : 1.0 - chance);
+    const int index = m_replayIndex - 1;
+    if (index < 0) {
+        coachSay(CoachBar::Tone::Quiet, tr("Step through the game, click a move or the curve - or jump straight to the next mistake."));
+        return;
+    }
+    const GameReview::Item& item = m_review->items()[size_t(std::min<int>(index, int(m_review->items().size()) - 1))];
+    const QString text = m_review->comment(index);
+    if (text.isEmpty()) {
+        coachSay(CoachBar::Tone::Quiet, tr("Looking at this move..."));
+        return;
+    }
+    CoachBar::Tone tone = CoachBar::Tone::Quiet;
+    if (item.grade == MoveGrade::Best || item.grade == MoveGrade::Book)
+        tone = CoachBar::Tone::Good;
+    else if (item.grade == MoveGrade::Inaccuracy)
+        tone = CoachBar::Tone::Tip;
+    else if (item.grade == MoveGrade::Mistake)
+        tone = CoachBar::Tone::Warning;
+    else if (item.grade == MoveGrade::Blunder)
+        tone = CoachBar::Tone::Danger;
+    if (tone == CoachBar::Tone::Quiet || tone == CoachBar::Tone::Good) {
+        coachSay(tone, text);
+        return;
+    }
+    coachSay(tone, text, tr("Show the better move"), [this, index, best = item.best, name = item.bestNotation, before = item.before] {
+        replayJump(index);
+        if (m_board)
+            m_board->showHint(best);
+        coachSay(CoachBar::Tone::Good, tr("Better was %1: the chances would have stayed at %2%.").arg(inlineNotation(name)).arg(int(std::lround(100 * before))));
+    });
+}
+
+void GamePage::nextKeyMoment()
+{
+    if (!m_review)
+        return;
+    int ply = m_review->nextKeyMoment(m_replayIndex);
+    if (ply < 0)
+        ply = m_review->nextKeyMoment(0); // start over from the beginning
+    if (ply < 0)
+        Toast::show(window(), m_review->isFinished() ? tr("No serious mistakes in this game!") : tr("Still looking through the game..."));
+    else
+        replayJump(ply);
 }
 
 void GamePage::startSession(const SessionConfig& config)
@@ -552,6 +849,7 @@ void GamePage::startReplay(const MatchRecord& record)
     installSession(cfg);
     m_replayIndex = 0;
     m_session->loadMoves({});
+    startReview();
     refreshStatus();
 }
 
@@ -560,13 +858,14 @@ void GamePage::replayStep(int delta)
     if (!m_session || !m_session->config().replay)
         return;
     if (delta > 0 && m_replayIndex < m_replayMoves.size()) {
-        m_session->stepForward(m_replayMoves[m_replayIndex]);
         ++m_replayIndex;
+        m_session->stepForward(m_replayMoves[m_replayIndex - 1]);
     } else if (delta < 0 && m_replayIndex > 0) {
         replayJump(m_replayIndex - 1);
         return;
     }
     refreshStatus();
+    refreshReview();
 }
 
 void GamePage::replayJump(int index)
@@ -576,6 +875,7 @@ void GamePage::replayJump(int index)
     m_replayIndex = std::clamp(index, 0, int(m_replayMoves.size()));
     m_session->loadMoves(m_replayMoves.mid(0, m_replayIndex));
     refreshStatus();
+    refreshReview();
 }
 
 void GamePage::closeSession()
@@ -584,16 +884,7 @@ void GamePage::closeSession()
     if (m_client && m_session && m_session->config().mode == MatchMode::Online && !m_session->isOver())
         m_client->leaveRoom();
     disconnectClient();
-    if (m_board) {
-        m_board->setSession(nullptr);
-        m_board->deleteLater();
-        m_board = nullptr;
-    }
-    if (m_session) {
-        m_session->disconnect(this);
-        m_session->deleteLater();
-        m_session = nullptr;
-    }
+    dropSession();
 }
 
 bool GamePage::isMatchInProgress() const
@@ -721,52 +1012,22 @@ void GamePage::appendChat(const QString& from, const QString& text, bool system)
 
 void GamePage::appendMove(const Move&, int seat)
 {
-    if (!m_session)
-        return;
-    const int ply = int(m_session->notations().size());
-    const QString san = m_session->notations().last();
-    const GameKind kind = m_session->kind();
-    if (kind == GameKind::Chess) {
-        const int moveNo = (ply + 1) / 2;
-        if (seat == 0 || m_moves->count() == 0) {
-            auto* item = new QListWidgetItem(seat == 0 ? QStringLiteral("%1.  %2").arg(moveNo).arg(san)
-                                                       : QStringLiteral("%1.  ...   %2").arg(moveNo).arg(san));
-            m_moves->addItem(item);
-        } else {
-            QListWidgetItem* item = m_moves->item(m_moves->count() - 1);
-            item->setText(item->text().leftJustified(16, QLatin1Char(' ')) + QStringLiteral("  ") + san);
-        }
-    } else {
-        auto* item = new QListWidgetItem(seatDot(kind, seat), QStringLiteral("%1.  %2").arg(ply).arg(san));
-        m_moves->addItem(item);
-    }
-    m_moves->scrollToBottom();
+    if (m_session && !m_review)
+        m_moves->addMove(seat, m_session->notations().last());
 }
 
 void GamePage::rebuildMoveList()
 {
-    m_moves->clear();
+    if (m_review)
+        return; // a review lists the whole game
+    m_moves->reset(m_session ? m_session->kind() : GameKind::Chess);
+    m_moves->setClickable(false);
     if (!m_session)
         return;
     const auto& notations = m_session->notations();
     const auto& movers = m_session->movers();
-    const GameKind kind = m_session->kind();
-    for (int i = 0; i < notations.size(); ++i) {
-        const int seat = movers[i];
-        if (kind == GameKind::Chess) {
-            const int moveNo = i / 2 + 1;
-            if (seat == 0 || m_moves->count() == 0)
-                m_moves->addItem(seat == 0 ? QStringLiteral("%1.  %2").arg(moveNo).arg(notations[i])
-                                           : QStringLiteral("%1.  ...   %2").arg(moveNo).arg(notations[i]));
-            else {
-                QListWidgetItem* item = m_moves->item(m_moves->count() - 1);
-                item->setText(item->text().leftJustified(16, QLatin1Char(' ')) + QStringLiteral("  ") + notations[i]);
-            }
-        } else {
-            m_moves->addItem(new QListWidgetItem(seatDot(kind, seat), QStringLiteral("%1.  %2").arg(i + 1).arg(notations[i])));
-        }
-    }
-    m_moves->scrollToBottom();
+    for (int i = 0; i < notations.size(); ++i)
+        m_moves->addMove(movers[i], notations[i]);
 }
 
 void GamePage::refreshPanels()
@@ -786,8 +1047,14 @@ void GamePage::refreshPanels()
             subtitle = gameInfo(cfg.kind).sideName(seat);
         else
             subtitle = tr("%1 - Rating %2").arg(gameInfo(cfg.kind).sideName(seat)).arg(sc.rating);
-        if (sc.kind == SeatKind::Ai)
+        if (sc.kind == SeatKind::Ai && !cfg.replay)
             subtitle = gameInfo(cfg.kind).sideName(seat) + QStringLiteral(" - ") + subtitle;
+        if (m_review) {
+            subtitle = gameInfo(cfg.kind).sideName(seat);
+            const double accuracy = m_review->accuracy(seat);
+            if (accuracy >= 0.0)
+                subtitle += QStringLiteral(" - ") + tr("accuracy %1%").arg(int(std::lround(accuracy)));
+        }
         panel->setPlayer(sc, cfg.kind, seat, subtitle);
         const qint64 ms = m_session->clockMs(seat);
         const bool running = !m_session->isOver() && g.toMove() == seat;
@@ -893,7 +1160,9 @@ int GamePage::recordResult(Status status, int winner, const QString& reason, boo
     rec.rated = (cfg.mode == MatchMode::Ai && !m_session->assisted()) || cfg.mode == MatchMode::Online;
     if (cfg.mode == MatchMode::Online && reason == QLatin1String("disconnect") && status == Status::Draw)
         rec.rated = false;
+    const bool hadBadge = rec.aiLevel >= 0 && user->hasBeaten(rec.game, rec.aiLevel);
     const int delta = app().users().recordMatch(*user, rec, cfg.seats[cfg.userSeat ^ 1].rating);
+    m_newBadge = !hadBadge && rec.aiLevel >= 0 && user->hasBeaten(rec.game, rec.aiLevel);
     *rated = rec.rated;
     app().notifyStatsChanged();
     emit statsChanged();
@@ -912,9 +1181,11 @@ void GamePage::onFinished(Status status, int winner, const QString& reason)
     if (m_exiting)
         return;
     const SessionConfig& cfg = m_session->config();
+    const bool good = status != Status::Draw && (cfg.mode == MatchMode::Local || winner == cfg.userSeat);
+    coachSay(good ? CoachBar::Tone::Good : CoachBar::Tone::Quiet, m_status->text()); // advice for the last move is out of date
     if (status == Status::Draw)
         app().play(Sfx::Draw);
-    else if (cfg.mode == MatchMode::Local || winner == cfg.userSeat)
+    else if (good)
         app().play(Sfx::Win);
     else
         app().play(Sfx::Lose);
@@ -956,7 +1227,15 @@ void GamePage::showGameOver(Status status, int winner, const QString& reason, in
     info.ratingDelta = delta;
     info.rated = rated;
     info.primaryText = online ? tr("Rematch") : tr("Play again");
+    info.reviewText = tr("Analyse the game");
+    info.reviewIcon = icons::Icon::Chart;
     info.leaveText = online ? tr("Back to lobby") : tr("Back to games");
+    int otherLevel = -1;
+    if (cfg.mode == MatchMode::Ai && cfg.userSeat >= 0) {
+        if (!rated)
+            info.note = tr("Played with help, so this game is not rated.");
+        otherLevel = addLevelAdvice(info, QString::fromLatin1(gameInfo(cfg.kind).id), cfg.seats[cfg.userSeat ^ 1].aiLevel, m_newBadge);
+    }
 
     auto* overlay = new GameOverOverlay(window(), info);
     connect(overlay, &GameOverOverlay::playAgain, this, [this, cfg, online] {
@@ -969,6 +1248,12 @@ void GamePage::showGameOver(Status status, int winner, const QString& reason, in
             startSession(cfg);
         }
     });
+    connect(overlay, &GameOverOverlay::extra, this, [this, cfg, otherLevel] {
+        SessionConfig next = makeSessionConfig(cfg.kind, MatchMode::Ai, otherLevel, cfg.userSeat, cfg.baseMs, cfg.incMs);
+        next.coach = cfg.coach;
+        app().setValue(QStringLiteral("setup/%1_level").arg(QString::fromLatin1(gameInfo(cfg.kind).id)), otherLevel);
+        startSession(next);
+    });
     connect(overlay, &GameOverOverlay::review, this, [this] {
         if (!m_session)
             return;
@@ -979,7 +1264,6 @@ void GamePage::showGameOver(Status status, int winner, const QString& reason, in
         rec.opponent = m_session->config().seats[rec.side ^ 1].name;
         rec.moves = m_session->encodedMoves();
         startReplay(rec);
-        replayJump(int(m_replayMoves.size()));
     });
     connect(overlay, &GameOverOverlay::leave, this, [this, online] {
         if (online && m_client)
@@ -995,11 +1279,15 @@ void GamePage::keyPressEvent(QKeyEvent* event)
 {
     if (m_session && m_session->config().replay) {
         if (event->key() == Qt::Key_Right) {
-            replayStep(isRightToLeft() ? -1 : 1);
+            replayStep(1);
             return;
         }
         if (event->key() == Qt::Key_Left) {
-            replayStep(isRightToLeft() ? 1 : -1);
+            replayStep(-1);
+            return;
+        }
+        if (event->key() == Qt::Key_K) {
+            nextKeyMoment();
             return;
         }
     }
@@ -1011,7 +1299,7 @@ void GamePage::keyPressEvent(QKeyEvent* event)
         m_session->requestHint();
         return;
     }
-    if (event->key() == Qt::Key_Escape) {
+    if (event->key() == Qt::Key_Escape && !window()->isFullScreen()) {
         requestExit();
         return;
     }

@@ -24,11 +24,14 @@
 #include <QCloseEvent>
 #include <QDir>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLibraryInfo>
 #include <QPainter>
 #include <QPushButton>
 #include <QScreen>
+#include <QShortcut>
+#include <QStyle>
 #include <QTranslator>
 #include <QVBoxLayout>
 
@@ -39,11 +42,20 @@
 
 namespace plota {
 
-namespace {
-
-class Backdrop : public QWidget {
+// The cached background behind every page. A change of mood fades in.
+class MainWindow::Backdrop : public QWidget {
 public:
     using QWidget::QWidget;
+
+    void setLook(int style, const QColor& tint)
+    {
+        if (style == m_style && tint == m_tint)
+            return;
+        m_style = style;
+        m_tint = tint;
+        m_cache = QPixmap();
+        update();
+    }
 
 protected:
     void paintEvent(QPaintEvent*) override
@@ -54,7 +66,7 @@ protected:
             m_cache = QPixmap(pixels);
             m_cache.setDevicePixelRatio(dpr);
             QPainter cp(&m_cache);
-            theme::paintBackdrop(cp, QRectF(rect()));
+            theme::paintBackdrop(cp, QRectF(rect()), m_style, m_tint);
         }
         QPainter p(this);
         p.drawPixmap(0, 0, m_cache);
@@ -62,10 +74,17 @@ protected:
 
 private:
     QPixmap m_cache;
+    int m_style = 0;
+    QColor m_tint;
 };
+
+namespace {
 
 QTranslator* g_appTranslator = nullptr;
 QTranslator* g_qtTranslator = nullptr;
+
+constexpr int kSidebarWidth = 244;
+constexpr int kRailWidth = 74;
 
 } // namespace
 
@@ -120,6 +139,9 @@ MainWindow::MainWindow(QWidget* parent)
     buildUi();
     connect(&app(), &AppContext::userChanged, this, &MainWindow::onUserChanged);
     connect(&app(), &AppContext::statsChanged, this, &MainWindow::updateUserChip);
+    connect(&app(), &AppContext::settingsChanged, this, &MainWindow::updateBackdrop);
+    auto* full = new QShortcut(QKeySequence(Qt::Key_F11), this);
+    connect(full, &QShortcut::activated, this, &MainWindow::toggleFullScreen);
 }
 
 MainWindow::~MainWindow() = default;
@@ -132,6 +154,8 @@ QWidget* MainWindow::host() const
 void MainWindow::buildUi()
 {
     m_root = new Backdrop(this);
+    m_rail = false;
+    m_railHidden.clear();
     auto* rootLayout = new QVBoxLayout(m_root);
     rootLayout->setContentsMargins(0, 0, 0, 0);
     m_top = new FadeStack(m_root);
@@ -141,6 +165,7 @@ void MainWindow::buildUi()
     m_top->addWidget(m_shell);
     rootLayout->addWidget(m_top);
     setCentralWidget(m_root);
+    updateBackdrop();
     m_top->setCurrentWidget(app().currentUser() ? m_shell : static_cast<QWidget*>(m_auth));
     if (app().currentUser()) {
         updateUserChip();
@@ -156,8 +181,9 @@ QWidget* MainWindow::buildShell()
     layout->setSpacing(0);
 
     auto* sidebar = new QFrame(shell);
+    m_sidebar = sidebar;
     sidebar->setObjectName(QStringLiteral("Sidebar"));
-    sidebar->setFixedWidth(244);
+    sidebar->setFixedWidth(kSidebarWidth);
     auto* sl = new QVBoxLayout(sidebar);
     sl->setContentsMargins(18, 22, 18, 18);
     sl->setSpacing(6);
@@ -168,9 +194,12 @@ QWidget* MainWindow::buildShell()
     brandText->setSpacing(0);
     auto* name = new QLabel(QStringLiteral("Plota"), sidebar);
     name->setFont(theme::font(17, QFont::Black));
+    alignLeading(name);
     brandText->addWidget(name);
-    brandText->addWidget(makeLabel(tr("Game hub"), QStringLiteral("muted"), sidebar));
+    auto* slogan = makeLabel(tr("Game hub"), QStringLiteral("muted"), sidebar);
+    brandText->addWidget(slogan);
     brand->addLayout(brandText, 1);
+    m_railHidden << name << slogan;
     sl->addLayout(brand);
     sl->addSpacing(22);
 
@@ -192,6 +221,7 @@ QWidget* MainWindow::buildShell()
         auto* b = makeButton(item.text, QStringLiteral("nav"), item.icon, true, sidebar);
         b->setCheckable(true);
         b->setIconSize(QSize(20, 20));
+        b->setProperty("label", item.text);
         m_navGroup->addButton(b);
         m_nav.insert(item.page, b);
         sl->addWidget(b);
@@ -201,6 +231,7 @@ QWidget* MainWindow::buildShell()
     sl->addStretch();
 
     auto* chip = makeCard(sidebar);
+    m_chip = chip;
     auto* cl = new QHBoxLayout(chip);
     cl->setContentsMargins(10, 10, 6, 10);
     cl->setSpacing(10);
@@ -209,6 +240,7 @@ QWidget* MainWindow::buildShell()
     auto* chipText = new QVBoxLayout;
     chipText->setSpacing(0);
     m_chipName = new QLabel(chip);
+    alignLeading(m_chipName);
     m_chipName->setFont(theme::font(10, QFont::Bold));
     m_chipSub = makeLabel(QString(), QStringLiteral("muted"), chip);
     chipText->addWidget(m_chipName);
@@ -217,6 +249,7 @@ QWidget* MainWindow::buildShell()
     auto* signOut = makeIconButton(icons::Icon::Logout, tr("Sign out"), chip);
     signOut->setProperty("variant", QStringLiteral("ghost"));
     cl->addWidget(signOut);
+    m_railHidden << m_chipName << m_chipSub << signOut;
     sl->addWidget(chip);
     layout->addWidget(sidebar);
 
@@ -235,12 +268,28 @@ QWidget* MainWindow::buildShell()
     layout->addWidget(m_pages, 1);
 
     connect(m_home, &HomePage::gameChosen, this, &MainWindow::openSetup);
+    connect(m_home, &HomePage::dailyChosen, this, [this] {
+        m_mines->openMode(MinesweeperPage::Mode::Daily);
+        navigate(Page::Minesweeper);
+    });
+    connect(m_home, &HomePage::stageChosen, this, [this](int stage) {
+        m_mines->startStage(stage);
+        navigate(Page::Minesweeper);
+    });
+    connect(m_home, &HomePage::matchChosen, this, [this](GameKind kind, int level) {
+        SessionConfig cfg = makeSessionConfig(kind, MatchMode::Ai, level, 0, 0, 0);
+        cfg.coach = app().coachEnabled();
+        startGame(cfg);
+    });
     connect(m_online, &OnlinePage::matchStarted, this, [this](const SessionConfig& cfg) {
         m_game->startOnline(cfg, m_client);
         navigate(Page::Game);
     });
-    for (PlayPage* page : std::initializer_list<PlayPage*> { m_game, m_mines, m_spades, m_uno })
+    for (PlayPage* page : std::initializer_list<PlayPage*> { m_game, m_mines, m_spades, m_uno }) {
         connect(page, &PlayPage::exitRequested, this, &MainWindow::leavePlayPage);
+        connect(page, &PlayPage::immersiveToggled, this, &MainWindow::toggleFullScreen);
+        connect(page, &PlayPage::ambienceChanged, this, &MainWindow::updateBackdrop);
+    }
     connect(m_online, &OnlinePage::unoStarted, this, [this](const QJsonObject& start) {
         m_uno->startOnline(m_client, start);
         navigate(Page::Uno);
@@ -351,7 +400,81 @@ void MainWindow::navigate(Page page)
                                                                         : MusicMood::Ambient);
     for (auto it = m_nav.begin(); it != m_nav.end(); ++it)
         it.value()->setChecked(it.key() == page || (playPage(page) && it.key() == Page::Home));
+    if (m_immersive && !playPage(page))
+        setImmersive(false);
     m_pages->setCurrentAnimated(target);
+    setRail(playPage(page) != nullptr);
+    updateBackdrop();
+}
+
+void MainWindow::setRail(bool on)
+{
+    if (on == m_rail || !m_sidebar)
+        return;
+    m_rail = on;
+    m_sidebar->setFixedWidth(on ? kRailWidth : kSidebarWidth);
+    m_sidebar->layout()->setContentsMargins(on ? 14 : 18, 22, on ? 14 : 18, 18);
+    for (QWidget* w : m_railHidden)
+        w->setVisible(!on);
+    m_chip->layout()->setContentsMargins(on ? 4 : 10, on ? 4 : 10, on ? 4 : 6, on ? 4 : 10);
+    m_chip->layout()->setSpacing(on ? 0 : 10);
+    m_chipAvatar->setToolTip(on ? m_chipName->text() : QString());
+    for (QPushButton* b : m_nav) {
+        const QString label = b->property("label").toString();
+        b->setText(on ? QString() : label);
+        b->setToolTip(on ? label : QString());
+        b->setProperty("rail", on);
+        b->style()->unpolish(b);
+        b->style()->polish(b);
+    }
+}
+
+void MainWindow::setImmersive(bool on)
+{
+    if (on == m_immersive)
+        return;
+    m_immersive = on;
+    m_sidebar->setVisible(!on);
+    for (Page page : { Page::Game, Page::Minesweeper, Page::Spades, Page::Uno })
+        playPage(page)->setImmersive(on);
+    if (on) {
+        m_wasMaximized = isMaximized();
+        showFullScreen();
+        Toast::show(host(), tr("Full screen - press Esc or F11 to go back"));
+    } else if (m_wasMaximized) {
+        showMaximized();
+    } else {
+        showNormal();
+    }
+}
+
+void MainWindow::toggleFullScreen()
+{
+    if (playPage(m_current) || m_immersive) {
+        setImmersive(!m_immersive);
+        return;
+    }
+    if (isFullScreen())
+        m_wasMaximized ? showMaximized() : showNormal();
+    else {
+        m_wasMaximized = isMaximized();
+        showFullScreen();
+    }
+}
+
+void MainWindow::updateBackdrop()
+{
+    const PlayPage* page = app().currentUser() ? playPage(m_current) : nullptr;
+    m_root->setLook(app().backdrop(), page ? page->ambience() : QColor());
+}
+
+void MainWindow::keyPressEvent(QKeyEvent* event)
+{
+    if (event->key() == Qt::Key_Escape && isFullScreen()) {
+        toggleFullScreen();
+        return;
+    }
+    QMainWindow::keyPressEvent(event);
 }
 
 void MainWindow::startGame(const SessionConfig& config)
@@ -393,7 +516,10 @@ void MainWindow::openSetup(GameKind kind)
         return;
     }
     if (kind == GameKind::Minesweeper) {
-        openMinesweeperSetup(host(), [this](int level, bool noGuess) { startMinesweeper(level, noGuess); });
+        openMinesweeperSetup(host(), [this](MinesweeperPage::Mode mode) {
+            m_mines->openMode(mode);
+            navigate(Page::Minesweeper);
+        });
         return;
     }
     if (kind == GameKind::Spades) {

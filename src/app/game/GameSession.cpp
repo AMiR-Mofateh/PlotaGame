@@ -87,6 +87,8 @@ void GameSession::start()
     if (m_started)
         return;
     m_started = true;
+    if (m_cfg.coach)
+        m_assisted = true; // advice makes a game unrated
     m_gameTimer.start();
     m_turnTimer.start();
     if (hasClock())
@@ -130,6 +132,10 @@ bool GameSession::submitHumanMove(const Move& m)
 {
     if (!isLocalHumanTurn() || !m_game->isLegal(m))
         return false;
+    if (m_guard && !m_guard(m)) {
+        emit moveHeldBack(m);
+        return true; // legal, only not made yet
+    }
     const int ply = int(m_moves.size());
     applyMove(m);
     if (m_cfg.mode == MatchMode::Online)
@@ -259,7 +265,7 @@ void GameSession::requestHint()
         m_stop = std::make_shared<std::atomic<bool>>(false);
     auto stop = m_stop;
     QPointer<GameSession> self(this);
-    AiParams params { 2, uint32_t(m_rng()), 1200 }; // mt19937 yields 32-bit values
+    AiParams params { kAiLevelCount - 1, uint32_t(m_rng()), 1200 }; // mt19937 yields 32-bit values
     QThreadPool::globalInstance()->start([self, snapshot, params, stop, token, ply] {
         const Move move = snapshot->think(params, stop.get());
         QMetaObject::invokeMethod(qApp, [self, token, ply, move] {
